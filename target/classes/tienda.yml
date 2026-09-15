@@ -1,0 +1,115 @@
+menu:
+  title: "§aTienda de Venta"
+  size: 54
+  items:
+    diamantito:
+      slot: 11
+      material: DIAMOND
+      display_name: "§bComprar Diamante"
+      lore:
+        - "§ePrecio: $100"
+      precio: 100
+      cantidad: 5
+
+    pan:
+      slot: 15
+      material: BREAD
+      display_name: "§6Comprar Pan"
+      lore:
+        - "§ePrecio: $10"
+      precio: 10
+      cantidad: 10
+
+    archer_kit:
+      slot: 29
+      material: BOW
+      display_name: "§6Kit Archer"
+      lore:
+        - "§ePrecio: $600"
+        - "1x Iron Chestplate"
+        - "1x Bow - Power I"
+        - "40x Arrows"
+      precio: 600
+      kit:
+        chestplate:
+          material: IRON_CHESTPLATE
+          display_name: "§fPechera de Hierro"
+        bow:
+          material: BOW
+          display_name: "§6Arco Poderoso"
+          enchantments:
+            ARROW_DAMAGE: 1
+        arrows:
+          material: ARROW
+          cantidad: 40
+
+    swordsman_kit:
+      slot: 30
+      material: IRON_SWORD
+      display_name: "§cKit Swordsman"
+      lore:
+        - "§ePrecio: $700"
+        - "1x Iron Helmet"
+        - "1x Iron Chestplate"
+        - "1x Iron Leggins"
+        - "1x Iron Boots"
+        - "1x Iron Sword"
+      precio: 700
+      kit:
+        helmet:
+          material: IRON_HELMET
+        chestplate:
+          material: IRON_CHESTPLATE
+        leggings:
+          material: IRON_LEGGINGS
+        boots:
+          material: IRON_BOOTS
+        sword:
+          material: IRON_SWORD
+
+    builder_kit:
+      slot: 31
+      material: DIAMOND_PICKAXE
+      display_name: "§aKit Builder"
+      lore:
+        - "§ePrecio: $800"
+        - "1x Iron Helmet"
+        - "1x Iron Chestplate"
+        - "1x Iron Leggins"
+        - "1x Iron Boots - Feather Falling I"
+        - "1x Diamond Pickaxe"
+        - "1x Iron Axe - Efficiency II"
+      precio: 800
+      kit:
+        helmet:
+          material: IRON_HELMET
+        chestplate:
+          material: IRON_CHESTPLATE
+        leggings:
+          material: IRON_LEGGINGS
+        boots:
+          material: IRON_BOOTS
+          enchantments:
+            PROTECTION_FALL: 1
+        diamond_pickaxe:
+          material: DIAMOND_PICKAXE
+        iron_axe:
+          material: IRON_AXE
+          enchantments:
+            DIG_SPEED: 2
+
+    money_display:
+      slot: 49
+      material: GOLD_NUGGET
+      display_name: "§eTu dinero: $0"
+      lore:
+        - "§7Este es tu saldo actual."
+      precio: 0
+
+    close_menu:
+      slot: 53
+      material: BARRIER
+      display_name: "§cCerrar Tienda"
+      lore:
+        - "§7Haz clic para cerrar la tienda."
+      precio: 0

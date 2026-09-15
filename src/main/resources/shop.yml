@@ -1,0 +1,18 @@
+menu:
+  title: "§aTienda de Venta"
+  size: 9
+  items:
+    diamantito:
+      slot: 4
+      material: DIAMOND
+      display_name: "§bComprar Diamante"
+      lore:
+        - "§ePrecio: $100"
+      precio: 100
+    pan:
+      slot: 2
+      material: BREAD
+      display_name: "§6Comprar Pan"
+      lore:
+        - "§ePrecio: $10"
+      precio: 10
