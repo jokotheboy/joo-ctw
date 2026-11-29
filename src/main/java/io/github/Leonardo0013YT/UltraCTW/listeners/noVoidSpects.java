@@ -20,14 +20,9 @@ public class noVoidSpects implements Listener {
     public void onVoidSpec(PlayerMoveEvent e){
         GameManager gm = plugin.getGm();
         Player p = e.getPlayer();
-        if(gm.getGameByPlayer(p) == null && p.getGameMode() == GameMode.ADVENTURE && p.getLocation().getY() <= 0 && !p.getLocation().getWorld().getName().equalsIgnoreCase("Lobby-CTW")){
-            // Obtiene la ubicación actual del jugador
-            double x = p.getLocation().getX();
-            double y = p.getLocation().getY() + 50; // Sumar 50 bloques
-            double z = p.getLocation().getZ();
-
-            // Teletransporta al jugador 50 bloques más arriba
-            p.teleport(p.getWorld().getBlockAt((int) x, (int) y, (int) z).getLocation());
+        if (gm.getGameByPlayer(p) == null && p.getGameMode() == GameMode.ADVENTURE && p.getLocation().getY() <= 0
+                && !plugin.getCm().isLobbyWorld(p.getLocation())) {
+            p.teleport(p.getLocation().add(0, 50, 0));
         } else {
             if (gm.getGameByPlayer(p) != null && p.getLocation().getY() <= 0) {
                 if (gm.getGameByPlayer(p).getTeamPlayer(p) == null || p.getGameMode() != GameMode.SURVIVAL) {

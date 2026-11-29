@@ -73,27 +73,13 @@ public WoolDropListener(UltraCTW plugin){
         }
     }
 
-    //LIMPIAR INV
-@EventHandler(priority =  EventPriority.HIGHEST)
-  public void onJoin(PlayerJoinEvent e) {
-       Player p = e.getPlayer();
-       p.getInventory().clear();
-       p.setAllowFlight(false);
-       p.setFlying(false);
-    ItemStack item = createCommandItem();
-    ItemStack edit = createKitEditItem();
-    ItemStack stats = createStatsItem();
-    ItemStack color = createColorItem();
-    ItemStack cosmetic = createCosmeticItem();
-
-    // Dar el ítem al jugador en el slot 5 (el índice comienza en 0)
-    p.getInventory().setItem(0, stats);  // El slot 5 es el índice 4 (0 basado)
-    p.getInventory().setItem(2, cosmetic);  // El slot 5 es el índice 4 (0 basado)
-    p.getInventory().setItem(4, item);  // El slot 5 es el índice 4 (0 basado)
-    p.getInventory().setItem(6, color);  // El slot 5 es el índice 4 (0 basado)
-    p.getInventory().setItem(8, edit);  // El slot 5 es el índice 4 (0 basado)
-   // updateHealthTag(p);
-  }
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        giveLobbyItems(p);
+        p.setAllowFlight(false);
+        p.setFlying(false);
+    }
 
 
 //AGREGUE CUANDO ENTRAR AL LOBBY
@@ -101,41 +87,29 @@ public WoolDropListener(UltraCTW plugin){
   public void onPlayerJoinLobby(PlayerChangedWorldEvent e){
     Player p = e.getPlayer();
 
-    if(p.getWorld().getName().equalsIgnoreCase("lobby-ctw")){
-        p.getInventory().clear();
+    if (plugin.getCm().isLobbyWorld(p.getWorld())) {
+        giveLobbyItems(p);
         p.setAllowFlight(true);
         p.setFlying(true);
-        ItemStack item = createCommandItem();
-        ItemStack edit = createKitEditItem();
-        ItemStack stats = createStatsItem();
-        ItemStack color = createColorItem();
-        ItemStack cosmetic = createCosmeticItem();
-        // Dar el ítem al jugador en el slot 5 (el índice comienza en 0)
-        p.getInventory().setItem(0, stats);  // El slot 5 es el índice 4 (0 basado)
-        p.getInventory().setItem(2, cosmetic);  // El slot 5 es el índice 4 (0 basado)
-        p.getInventory().setItem(4, item);  // El slot 5 es el índice 4 (0 basado)
-        p.getInventory().setItem(6, color);  // El slot 5 es el índice 4 (0 basado)
-        p.getInventory().setItem(8, edit);  // El slot 5 es el índice 4 (0 basado)
         NametagEdit.getApi().setNametag(p, PlayerHelper.getRank(p), "");
     }
   }
 
-  //PONER BLOQUE EN LOBBY
-    @EventHandler(priority =  EventPriority.HIGHEST)
-    public void placeBlockLobby(BlockPlaceEvent e){
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void placeBlockLobby(BlockPlaceEvent e) {
         Player p = e.getPlayer();
-        if(p.getLocation().getWorld().getName().equalsIgnoreCase("Lobby-CTW") && !p.isOp()){
+        if (plugin.getCm().isLobbyWorld(p.getWorld()) && !p.isOp()) {
             e.setCancelled(true);
-            p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName+"&c You can't put blocks here!"));
+            p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.lobbyNoPlace"));
         }
     }
-    //DROPEAR ITEM EN LOBBY
-    @EventHandler(priority =  EventPriority.HIGHEST)
-    public void dropItemLobby(PlayerDropItemEvent e){
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void dropItemLobby(PlayerDropItemEvent e) {
         Player p = e.getPlayer();
-        if(p.getLocation().getWorld().getName().equalsIgnoreCase("Lobby-CTW") && !p.isOp()){
+        if (plugin.getCm().isLobbyWorld(p.getWorld()) && !p.isOp()) {
             e.setCancelled(true);
-            p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName+"&c You can't drop items here!"));
+            p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.lobbyNoDrop"));
         }
     }
 
@@ -145,9 +119,8 @@ public WoolDropListener(UltraCTW plugin){
         if (event.getEntity() instanceof Player) {
             Player player = (Player) event.getEntity();
 
-            // Verifica si el jugador está en el mundo deseado
-            if (player.getWorld().getName().equalsIgnoreCase("Lobby-CTW")) {
-                    event.setCancelled(true);
+            if (plugin.getCm().isLobbyWorld(player.getWorld())) {
+                event.setCancelled(true);
             }
 /*
             if (plugin.getGm().getGameByPlayer(player) != null) {
@@ -177,23 +150,20 @@ public WoolDropListener(UltraCTW plugin){
         if (event.getEntity() instanceof Player) {
             Player player = (Player) event.getEntity();
 
-            // Verifica si el jugador está en el mundo deseado
-            if (player.getWorld().getName().equalsIgnoreCase("Lobby-CTW")) {
-                event.setCancelled(true); // Cancela el cambio en el nivel de hambre
+            if (plugin.getCm().isLobbyWorld(player.getWorld())) {
+                event.setCancelled(true);
             }
         }
     }
 
 
-    //NO ROMPER BLOQUES EN LOBBY
     @EventHandler
     public void onBlockBreak(BlockBreakEvent event) {
-    Player p = event.getPlayer();
-    if(p.getLocation().getWorld().getName().equalsIgnoreCase("Lobby-CTW") && !p.isOp()){
-        event.setCancelled(true);
-        p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName+"&c You can't break here!"));
-    }
-
+        Player p = event.getPlayer();
+        if (plugin.getCm().isLobbyWorld(p.getWorld()) && !p.isOp()) {
+            event.setCancelled(true);
+            p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.lobbyNoBreak"));
+        }
     }
 
     //SALIR
@@ -208,8 +178,8 @@ public WoolDropListener(UltraCTW plugin){
     public void onPlayerDropItem(PlayerDropItemEvent event) {
         // Verifica si el jugador está intentando tirar lana
         if (event.getItemDrop().getItemStack().getType() == Material.WOOL) {
-            event.setCancelled(true); // Cancela el dropeo
-            event.getPlayer().sendMessage("§cYou can't drop the wool"); // Mensaje opcional
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(plugin.getLang().get(event.getPlayer(), "messages.lobbyNoWoolDrop"));
         }
     }
 
@@ -219,10 +189,10 @@ public WoolDropListener(UltraCTW plugin){
         Block brokenBlock = event.getBlock(); // Bloque que se rompió
         Block blockBelow = brokenBlock.getLocation().add(0, -1, 0).getBlock(); // Bloque debajo
         if(event.getBlock().getType() == Material.WOOL){
-        if(blockBelow.getType() == Material.DIAMOND_BLOCK || blockBelow.getType() == Material.ENDER_PORTAL){
+        if (blockBelow.getType() == Material.DIAMOND_BLOCK || blockBelow.getType() == Material.ENDER_PORTAL) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("Don't do that");
-            }else{
+            event.getPlayer().sendMessage(plugin.getLang().get(event.getPlayer(), "messages.lobbyNoBreakWool"));
+            } else {
             event.getBlock().setType(Material.AIR);
             event.getBlock().getDrops().clear();
         }
@@ -233,7 +203,7 @@ public WoolDropListener(UltraCTW plugin){
     @EventHandler
     public void onPlayerUseItem(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if(plugin.getGm().getGameByPlayer(player) == null && player.getLocation().getWorld().getName().equalsIgnoreCase("lobby-ctw")){
+        if (plugin.getGm().getGameByPlayer(player) == null && plugin.getCm().isLobbyWorld(player.getWorld())) {
 
 //EVENTO ENTRAR PAPEL
         if (event.getItem() != null && event.getItem().getType() == Material.PAPER) {
@@ -314,9 +284,8 @@ public WoolDropListener(UltraCTW plugin){
 
         // Verificar si el daño es entre jugadores y ocurre en el mundo específico
         if (damager instanceof Player && damaged instanceof Player) {
-            World world = damaged.getWorld();
-            if (world.getName().equalsIgnoreCase("Lobby-CTW")) {
-                event.setCancelled(true); // Cancelar el daño (desactiva el PvP)
+            if (plugin.getCm().isLobbyWorld(damaged.getWorld())) {
+                event.setCancelled(true);
             }
         }
     }
@@ -324,8 +293,7 @@ public WoolDropListener(UltraCTW plugin){
     @EventHandler
     public void onProjectileLaunch(ProjectileLaunchEvent event) {
         if (event.getEntity() instanceof Arrow) {
-            World world = event.getEntity().getWorld();
-            if (world.getName().equalsIgnoreCase("Lobby-CTW")) {
+            if (plugin.getCm().isLobbyWorld(event.getEntity().getWorld())) {
                 event.setCancelled(true);
             }
         }
@@ -335,16 +303,13 @@ public WoolDropListener(UltraCTW plugin){
     @EventHandler
     public void onPlayerStep(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if(player.getLocation().getWorld().getName().equals("Lobby-CTW")) {
-
-
-        if (event.getAction() == Action.PHYSICAL) {
-            Block block = event.getClickedBlock();
-
-            if (block != null && block.getType() == Material.STONE_PLATE) {
-                player.performCommand("join");
+        if (plugin.getCm().isLobbyWorld(player.getWorld())) {
+            if (event.getAction() == Action.PHYSICAL) {
+                Block block = event.getClickedBlock();
+                if (block != null && block.getType() == Material.STONE_PLATE) {
+                    player.performCommand("join");
+                }
             }
-        }
         }
     }
 
@@ -365,6 +330,15 @@ public WoolDropListener(UltraCTW plugin){
     }
 
 */
+    private void giveLobbyItems(Player p) {
+        p.getInventory().clear();
+        p.getInventory().setItem(0, createStatsItem());
+        p.getInventory().setItem(2, createCosmeticItem());
+        p.getInventory().setItem(4, createCommandItem());
+        p.getInventory().setItem(6, createColorItem());
+        p.getInventory().setItem(8, createKitEditItem());
+    }
+
     public ItemStack createCommandItem() {
         ItemStack item = new ItemStack(Material.PAPER); // Puede ser cualquier material
         ItemMeta meta = item.getItemMeta();

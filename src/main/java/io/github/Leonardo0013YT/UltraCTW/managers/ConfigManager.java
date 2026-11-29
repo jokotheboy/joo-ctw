@@ -25,7 +25,7 @@ public class ConfigManager {
     private XSound pickUpTeam, pickUpOthers, captured;
     private int ironGenerating, updatePlayersPlaceholder, gracePeriod, limitOfYSpawn, itemLobbySlot, maxMultiplier, gCoinsKills, gCoinsWins, gCoinsAssists, gCoinsCapture, coinsKill, coinsWin, coinsAssists, coinsCapture, xpKill, xpWin, xpAssists, xpCapture, starting, progressBarAmount, timeToKill;
     private double bountyMin, bountyMax, bountyPerKill;
-    private String bungeeModeLobbyServer, itemLobbyCMD;
+    private String bungeeModeLobbyServer, itemLobbyCMD, lobbyWorld;
     private List<String> winCommands, killCommands, deathCommands;
     private List<String> whitelistedCMD, noDrop, breakBypass;
     private final List<ObjectPotion> effectsOnKill = new ArrayList<>();
@@ -108,6 +108,7 @@ public class ConfigManager {
         this.progressBarAmount = plugin.getConfig().getInt("progressBarAmount");
         this.placeholdersAPI = plugin.getConfig().getBoolean("addons.placeholdersAPI");
         this.mainLobby = Utils.getStringLocation(plugin.getConfig().getString("mainLobby"));
+        this.lobbyWorld = plugin.getConfig().getString("lobbyWorld", "Lobby-CTW");
         this.pickUpTeam = XSound.matchXSound(plugin.getConfig().getString("sounds.pickUpTeam")).orElse(XSound.ENTITY_FIREWORK_ROCKET_BLAST);
         this.pickUpOthers = XSound.matchXSound(plugin.getConfig().getString("sounds.pickUpOthers")).orElse(XSound.ENTITY_WITHER_HURT);
         this.captured = XSound.matchXSound(plugin.getConfig().getString("sounds.captured")).orElse(XSound.ENTITY_PLAYER_LEVELUP);
@@ -123,5 +124,17 @@ public class ConfigManager {
         this.killEffectSquid = Sound.valueOf(plugin.getConfig().getString("sounds.killeffects.squid"));
         this.back = Material.valueOf(plugin.getConfig().getString("materials.closeitem"));
         this.noDrop = plugin.getConfig().getStringList("gameDefaults.noDrop");
+    }
+
+    public boolean isLobbyWorld(String worldName) {
+        return worldName != null && worldName.equalsIgnoreCase(lobbyWorld);
+    }
+
+    public boolean isLobbyWorld(org.bukkit.World world) {
+        return world != null && isLobbyWorld(world.getName());
+    }
+
+    public boolean isLobbyWorld(org.bukkit.Location location) {
+        return location != null && isLobbyWorld(location.getWorld());
     }
 }

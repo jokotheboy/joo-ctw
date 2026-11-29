@@ -11,6 +11,7 @@ bungeeMode:
   kickOnFinish: false
   lobbyServer: LobbyCTW-1
 mainLobby: null
+lobbyWorld: "Lobby-CTW"
 mobGriefing: false
 redPanelInLocked: true
 progressBarAmount: 10

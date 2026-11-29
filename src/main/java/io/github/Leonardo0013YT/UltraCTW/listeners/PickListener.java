@@ -51,12 +51,13 @@ public class PickListener implements Listener, CommandExecutor {
     public void openPickMenu(Player player) {
         Game g = plugin.getGm().getGameByPlayer(player);
         if (g == null) {
-            player.sendMessage("You're not in a match.");
+            player.sendMessage(plugin.getLang().get(player, "messages.notInMatch"));
             return;
         }
 
         List<Player> matchPlayers = new ArrayList<>(g.getPlayers());
-        Inventory menu = Bukkit.createInventory(null, INVENTORY_SIZE, "Pick a Player");
+        String menuTitle = plugin.getLang().get("messages.pickMenuTitle");
+        Inventory menu = Bukkit.createInventory(null, INVENTORY_SIZE, menuTitle);
 
         for (int i = 0; i < Math.min(matchPlayers.size(), 50); i++) { // Máximo 50 jugadores
             Player target = matchPlayers.get(i);
@@ -82,7 +83,7 @@ public class PickListener implements Listener, CommandExecutor {
         File playersFile = new File(plugin.getDataFolder(), "players.yml");
         FileConfiguration playersConfig = YamlConfiguration.loadConfiguration(playersFile);
 
-        if (event.getClickedInventory() == null || !event.getView().getTitle().equals("Pick Player")) return;
+        if (event.getClickedInventory() == null || !event.getView().getTitle().equals(plugin.getLang().get("messages.pickMenuTitle"))) return;
 
         event.setCancelled(true);
         ItemStack clickedItem = event.getCurrentItem();
@@ -116,8 +117,8 @@ public class PickListener implements Listener, CommandExecutor {
 
                     // Ejecuta el comando deseado
                     player.performCommand("pgui");
-                }else {
-                        player.sendMessage(plugin.plName + ChatColor.RED + "You're not captain, you can't pick players");
+                } else {
+                        player.sendMessage(plugin.plName + plugin.getLang().get(player, "messages.notCaptainPick"));
                     }
             }
         }

@@ -42,7 +42,7 @@ public class JoinCMD implements CommandExecutor {
                     p.sendMessage(plugin.plName+ChatColor.RED+"You're already in the match!");
                 }
 
-            }else if(p.getLocation().getWorld().getName().equalsIgnoreCase("lobby-ctw")){
+            } else if (plugin.getCm().isLobbyWorld(p.getWorld())) {
                 if (plugin.getGm().isPlayerInGame(p)) {
                     p.sendMessage(plugin.getLang().get("messages.alreadyIngame"));
                     return true;

@@ -307,6 +307,7 @@ public class SetupCMD implements CommandExecutor {
                     break;
                 case "setmainlobby":
                     plugin.getConfig().set("mainLobby", Utils.getLocationString(p.getLocation()));
+                    plugin.getConfig().set("lobbyWorld", p.getWorld().getName());
                     plugin.saveConfig();
                     plugin.reloadConfig();
                     plugin.getCm().reload();

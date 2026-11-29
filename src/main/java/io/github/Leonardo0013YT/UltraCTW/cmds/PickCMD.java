@@ -47,15 +47,13 @@ public class PickCMD implements CommandExecutor {
                                     name = plugin.getGm().getGameByPlayer(p).getTeamPlayer(p).getColor();
 
                                     if (target.isOnline()) {
-                                        if (name == ChatColor.BLUE) {
-                                            plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&',
-                                                    "&9&l" + p.getName() + "&r&f picked player: &9&l" + target.getName()));
-                                            plugin.getGm().getGameByPlayer(p).sendGameSound(Sound.NOTE_PLING);
-                                        } else {
-                                            plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&',
-                                                    "&c&l" + p.getName() + "&r&f picked player: &c&l" + target.getName()));
-                                            plugin.getGm().getGameByPlayer(p).sendGameSound(Sound.NOTE_PLING);
-                                        }
+                                        String teamColor = (name == ChatColor.BLUE) ? "§9" : "§c";
+                                        String pickMsg = plugin.getLang().get("messages.playerPicked")
+                                                .replace("<color>", teamColor)
+                                                .replace("<captain>", p.getName())
+                                                .replace("<player>", target.getName());
+                                        plugin.getGm().getGameByPlayer(p).sendGameMessage(pickMsg);
+                                        plugin.getGm().getGameByPlayer(p).sendGameSound(Sound.NOTE_PLING);
 
                                         plugin.getGm().getGameByPlayer(p).addPlayerTeam(target, gm.getGameByPlayer(p).getTeamPlayer(p));
                                         NametagEdit.getApi().setNametag(target, name + "", "");
@@ -66,37 +64,34 @@ public class PickCMD implements CommandExecutor {
                                         target.setFlying(true);
                                         target.setFlySpeed(0.1f);
                                     } else {
-                                        p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName + "&cThat player is not online."));
+                                        p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.playerOfflinePick"));
                                     }
                                 } else {
-                                    p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName + "&cOnly the leader can pick players."));
+                                    p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.onlyLeaderPick"));
                                 }
                             } else {
                                 // Game already started or in other state
                                 name = plugin.getGm().getGameByPlayer(p).getTeamPlayer(p).getColor();
                                 plugin.getGm().getGameByPlayer(p).addPlayerTeam(target, gm.getGameByPlayer(p).getTeamPlayer(p));
-
-                                if (name == ChatColor.BLUE) {
-                                    plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&',
-                                            "&9&l" + p.getName() + "&r&f picked player: &9&l" + target.getName()));
-                                    plugin.getGm().getGameByPlayer(p).sendGameSound(Sound.NOTE_PLING);
-                                } else {
-                                    plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&',
-                                            "&c&l" + p.getName() + "&r&f picked player: &c&l" + target.getName()));
-                                    plugin.getGm().getGameByPlayer(p).sendGameSound(Sound.NOTE_PLING);
-                                }
+                                String teamColor = (name == ChatColor.BLUE) ? "§9" : "§c";
+                                String pickMsg = plugin.getLang().get("messages.playerPicked")
+                                        .replace("<color>", teamColor)
+                                        .replace("<captain>", p.getName())
+                                        .replace("<player>", target.getName());
+                                plugin.getGm().getGameByPlayer(p).sendGameMessage(pickMsg);
+                                plugin.getGm().getGameByPlayer(p).sendGameSound(Sound.NOTE_PLING);
                             }
                         } else {
-                            p.sendMessage(plugin.plName + ChatColor.RED + "That player is already in a team.");
+                            p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.playerAlreadyInTeamPick"));
                         }
                     } else {
-                        p.sendMessage(plugin.plName + ChatColor.RED + "Player is offline.");
+                        p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.playerOfflinePick"));
                     }
                 } else {
-                    p.sendMessage(plugin.plName + ChatColor.RED + "Only the leader can pick players.");
+                    p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.onlyLeaderPick"));
                 }
             } else {
-                p.sendMessage(plugin.plName + ChatColor.RED + "You are not currently in a game.");
+                p.sendMessage(plugin.plName + plugin.getLang().get(p, "messages.notInMatch"));
             }
         }
         return false;

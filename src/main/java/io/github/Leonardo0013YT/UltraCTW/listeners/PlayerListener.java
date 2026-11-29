@@ -75,7 +75,7 @@ public class PlayerListener implements Listener {
     public void onJoinFirsTime(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         if (!p.hasPlayedBefore()) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv tp " + p.getName() + " Lobby-CTW");
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv tp " + p.getName() + " " + plugin.getCm().getLobbyWorld());
         }
     }
 
@@ -88,15 +88,14 @@ public class PlayerListener implements Listener {
                 .forEach(pl -> pl.hidePlayer(p));
 
 
-        // Obtener el mundo en el que se encuentra el jugador
         World world = e.getPlayer().getWorld();
-        // Compara el mundo con el nombre del mundo deseado (reemplaza "mundo_especifico" con el nombre real de tu mundo)
-        if (world.getName().equalsIgnoreCase("Lobby-CTW")) {
-            // Enviar un mensaje solo a los jugadores del mundo específico
+        if (plugin.getCm().isLobbyWorld(world)) {
+            String joinMessage = plugin.getLang().get("messages.lobbyJoin")
+                    .replace("<player>", PlayerHelper.getRank(p) + ChatColor.GREEN + p.getName());
             for (Player py : world.getPlayers()) {
-                py.sendMessage(PlayerHelper.getRank(p) + ChatColor.GREEN + p.getName() + ChatColor.YELLOW + " has joined to CTW.");
+                py.sendMessage(joinMessage);
             }
-            p.sendMessage(PlayerHelper.getRank(p) + ChatColor.GREEN + p.getName() + ChatColor.YELLOW + " has joined to CTW.");
+            p.sendMessage(joinMessage);
         }
         NametagEdit.getApi().setNametag(p, PlayerHelper.getRank(p), "");
         //esto
@@ -635,7 +634,7 @@ public class PlayerListener implements Listener {
                 plugin.getDb().getCTWPlayer(p).addCoins(20);
             }
             plugin.getGm().getGameByPlayer(p).getGamePlayer(p).addCoins(20);
-            p.sendMessage(ChatColor.translateAlternateColorCodes('&', "&a&lLana Robada! &8+&620 gold "));
+            p.sendMessage(plugin.getLang().get(p, "messages.woolPickupReward"));
             ItemStack[] armorContents = p.getInventory().getArmorContents(); // Obtener la armadura actual
             armorContents[2] = new ItemStack(Material.DIAMOND_CHESTPLATE); // Reemplazar solo la pechera (índice 2)
             armorContents[2].addEnchantment(Enchantment.PROTECTION_ENVIRONMENTAL, 1);
@@ -713,11 +712,13 @@ public class PlayerListener implements Listener {
             //TORNEO
             //enchantBow(p, 1);
 
-            String title = "";
-            String subtitle = ChatColor.translateAlternateColorCodes('&', "&e" + p.getName() + " &f Tiene la lana ahora");
-            title = ChatColor.translateAlternateColorCodes('&', finalC + "&l¡&r" + finalC + "▒&lLana Robada!");
-
-            g.sendGameTitle(title, subtitle, 0, 50, 0);
+            String woolTitle = plugin.getLang().get("titles.woolStolen.title")
+                    .replace("<color>", finalC.toString())
+                    .replace("<player>", p.getName());
+            String woolSubtitle = plugin.getLang().get("titles.woolStolen.subtitle")
+                    .replace("<color>", finalC.toString())
+                    .replace("<player>", p.getName());
+            g.sendGameTitle(woolTitle, woolSubtitle, 0, 50, 0);
         }
     }
 
@@ -839,10 +840,10 @@ public class PlayerListener implements Listener {
                 //ACA ME QUEDE
                 if (hasWool(invBD) && d != null) {
                     g.addDefense(d);
-                    d.sendMessage(ChatColor.GREEN + "Defendiste la lana!");
+                    d.sendMessage(plugin.getLang().get(d, "messages.woolDefense"));
                     plugin.getDb().getCTWPlayer(d).addCoins(40);
                     plugin.getGm().getGameByPlayer(p).getGamePlayer(p).addCoins(40);
-                    d.sendMessage(ChatColor.translateAlternateColorCodes('&', "&a&lDEFENSA! &8+&640 gold "));
+                    d.sendMessage(plugin.getLang().get(d, "messages.woolDefenseReward"));
                     ItemStack arrow = new ItemStack(Material.ARROW, 10);
                     d.getInventory().addItem(arrow);
                 } else {

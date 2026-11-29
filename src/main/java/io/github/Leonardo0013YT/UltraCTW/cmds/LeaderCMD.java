@@ -49,15 +49,13 @@ public class LeaderCMD implements CommandExecutor {
                 playersConfig.set("jugadores." + target.getUniqueId().toString(), target.getName());
                 saveFile(playersConfig, playersFile, p, "§aSuccessfully added!");
 
-                if (name == ChatColor.BLUE) {
-                    plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName + "&9&l" + target.getName() + "&f has been selected as captain"));
-                    gm.getGameByPlayer(p).sendGameSound(Sound.ENDERMAN_TELEPORT);
-                    NametagEdit.getApi().setNametag(target, ChatColor.translateAlternateColorCodes('&', "&9&l"), "");
-                } else {
-                    plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName + "&c&l" + target.getName() + "&f has been selected as captain"));
-                    gm.getGameByPlayer(p).sendGameSound(Sound.ENDERMAN_TELEPORT);
-                    NametagEdit.getApi().setNametag(target, ChatColor.translateAlternateColorCodes('&', "&c&l"), "");
-                }
+                String teamColor = (name == ChatColor.BLUE) ? "§9" : "§c";
+                String captainMsg = plugin.plName + plugin.getLang().get("messages.captainSelected")
+                        .replace("<color>", teamColor)
+                        .replace("<player>", target.getName());
+                plugin.getGm().getGameByPlayer(p).sendGameMessage(captainMsg);
+                gm.getGameByPlayer(p).sendGameSound(Sound.ENDERMAN_TELEPORT);
+                NametagEdit.getApi().setNametag(target, teamColor + "§l", "");
 
                 if (scrimEnabled) {
                     ItemStack pick = createPlayerHead(target);

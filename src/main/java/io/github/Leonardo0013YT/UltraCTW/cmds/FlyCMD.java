@@ -15,23 +15,27 @@ public class FlyCMD implements CommandExecutor {
     }
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (!(sender instanceof Player)) {
+            return false;
+        }
         Player p = (Player) sender;
         GameManager gm = plugin.getGm();
-        if (p.hasPermission("ctw.vip")) {
-        if(gm.getGameByPlayer(p) == null && p.getLocation().getWorld().getName().equalsIgnoreCase("Lobby-CTW")){
-            if(!p.getAllowFlight()){
+        if (!p.hasPermission("ctw.vip")) {
+            p.sendMessage(plugin.getLang().get(p, "messages.flyNoPermission"));
+            return false;
+        }
+        if (gm.getGameByPlayer(p) == null && plugin.getCm().isLobbyWorld(p.getLocation())) {
+            if (!p.getAllowFlight()) {
                 p.setAllowFlight(true);
-                p.sendMessage(ChatColor.translateAlternateColorCodes('&', "&aFly mode enabled!"));
-            }else{
+                p.setFlying(true);
+                p.sendMessage(plugin.getLang().get(p, "messages.flyEnabled"));
+            } else {
                 p.setAllowFlight(false);
                 p.setFlying(false);
-                p.sendMessage(ChatColor.translateAlternateColorCodes('&', "&cFly mode disabled!"));
+                p.sendMessage(plugin.getLang().get(p, "messages.flyDisabled"));
             }
-        }else{
-            p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName+"&cYou can't use this command now!"));
-        }
-        }else{
-            p.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName+"&cYou dont have permissions!"));
+        } else {
+            p.sendMessage(plugin.getLang().get(p, "messages.flyNotNow"));
         }
         return false;
     }
