@@ -184,4 +184,27 @@ public class TiendaManager {
     public String getTitle() {
         return title;
     }
+
+    public boolean esKit(String id) {
+        return config.contains("menu.items." + id + ".kit");
+    }
+
+    public List<String> getKits() {
+        ConfigurationSection section = config.getConfigurationSection("menu.items");
+
+        if (section == null) {
+            return Collections.emptyList();
+        }
+
+        return section.getKeys(false).stream()
+                .filter(this::esKit)
+                .collect(Collectors.toList());
+    }
+
+    public String getDisplayName(String id) {
+        String name = config.getString("menu.items." + id + ".display_name", id);
+        return ChatColor.translateAlternateColorCodes('&', name);
+    }
+
+
 }

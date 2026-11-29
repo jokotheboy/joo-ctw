@@ -80,6 +80,7 @@ public class UltraCTW extends JavaPlugin {
     private UpgradeManager um;
     private FlagMenu fgm;
     private ChestController cc;
+    private TiendaManager tiendaManager;
     public static UltraCTW get() {
         return instance;
     }
@@ -92,12 +93,14 @@ public class UltraCTW extends JavaPlugin {
         if (!tiendaFile.exists()) saveResource("tienda.yml", false);
 
         FileConfiguration tiendaConfig = YamlConfiguration.loadConfiguration(tiendaFile);
-        TiendaManager tienda = new TiendaManager(tiendaConfig, this);
+        this.tiendaManager = new TiendaManager(tiendaConfig, this);
 
 
-        getCommand("shop").setExecutor(new ShopCMD(tienda, tiendaFile, this));
-        getCommand("addsk").setExecutor(new AddSKCMD(this));
-        getServer().getPluginManager().registerEvents(new ShopListener(this, tienda), this);
+        getCommand("shop").setExecutor(new ShopCMD(tiendaManager, tiendaFile, this));
+        getCommand("buykit").setExecutor(new BuyKitCommand(this));
+        getCommand("setnpc").setExecutor(new SetNPCCommand(this));
+
+        getServer().getPluginManager().registerEvents(new ShopListener(this), this);
 
         instance = this;
         getConfig().options().copyDefaults(true);
@@ -202,11 +205,8 @@ public class UltraCTW extends JavaPlugin {
         getCommand("ping").setExecutor(new PingCMD());
         getCommand("lobby").setExecutor(new LobbyCMD(this));
         getCommand("uuid").setExecutor(new UUIDCMD());
-        getCommand("test").setExecutor(new TestCMD(this));
         getCommand("team").setExecutor(new TeamCMD(this));
         getCommand("settings").setExecutor(new SettingsMenuCMD(this));
-        //getCommand("rs").setExecutor(new RefreshSelfCMD(this));
-        //getCommand("nickupdate").setExecutor(new NickUpdateCMD());
         getCommand("votemap").setExecutor(new VoteMapCMD(this));
         getCommand("votegui").setExecutor(new VoteguiCMD(this));
         getCommand("settime").setExecutor(new setTimeCMD(this));
@@ -325,7 +325,6 @@ public class UltraCTW extends JavaPlugin {
         um.reload();
         Utils.updateSB();
     }
-
     private void setupSounds() {
         if (vc.is1_9to15()) {
             getConfig().addDefault("sounds.streak2", "UI_BUTTON_CLICK");
@@ -458,4 +457,7 @@ public class UltraCTW extends JavaPlugin {
         return lm;
     }
 
+    public TiendaManager getTiendaManager() {
+        return tiendaManager;
+    }
 }

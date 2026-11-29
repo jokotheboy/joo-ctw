@@ -195,60 +195,112 @@ public class Team {
 
     public void updateSpawner() {
 
-        for (Location l : spawners.keySet()) {
+        for (Map.Entry<Location, ChatColor> entry : spawners.entrySet()) {
 
-            ChatColor c = spawners.get(l);
+            Location spawner = entry.getKey();
+            ChatColor color = entry.getValue();
 
-            if (l.getWorld() == null) {
+            World world = spawner.getWorld();
+
+            if (world == null) {
                 continue;
             }
 
-            if (!holograms.containsKey(l)) {
-                createSpawnerHologram(l, c);
+            // Crear holograma si todavía no existe
+            if (!holograms.containsKey(spawner)) {
+                createSpawnerHologram(spawner, color);
             }
 
-            // Contar las lanas que realmente existen alrededor del spawner
+            /*
+             * Entidades de lana generadas por este spawner/color.
+             */
+            List<Item> items = dropped.computeIfAbsent(
+                    color,
+                    key -> new ArrayList<>()
+            );
+
+            /*
+             * Eliminar referencias a entidades que ya no existen.
+             *
+             * Esto también elimina entidades que desaparecieron
+             * porque Minecraft las fusionó con otra lana.
+             */
+            Iterator<Item> iterator = items.iterator();
+
+            while (iterator.hasNext()) {
+
+                Item item = iterator.next();
+
+                if (item == null || item.isDead()) {
+                    iterator.remove();
+                }
+            }
+
+            /*
+             * IMPORTANTE:
+             *
+             * NO usamos items.size().
+             *
+             * Minecraft puede fusionar varias entidades Item.
+             *
+             * Por ejemplo:
+             *
+             * 1 entidad = 8 lanas
+             * 1 entidad = 5 lanas
+             * 1 entidad = 7 lanas
+             *
+             * items.size() sería 3,
+             * pero realmente existen 20 lanas.
+             */
             int currentWools = 0;
 
-            for (org.bukkit.entity.Entity entity :
-                    l.getWorld().getNearbyEntities(
-                            l.clone().add(0.5, 1.0, 0.5),
-                            2.0,
-                            2.0,
-                            2.0
-                    )) {
+            for (Item item : items) {
 
-                if (!(entity instanceof Item)) {
+                if (item == null || item.isDead()) {
                     continue;
                 }
 
-                Item item = (Item) entity;
+                ItemStack stack = item.getItemStack();
 
-                if (!item.hasMetadata("DROPPED")) {
+                if (stack == null) {
                     continue;
                 }
 
-                String itemColor =
-                        item.getMetadata("DROPPED").get(0).asString();
+                currentWools += stack.getAmount();
 
-                if (itemColor.equals(c.name())) {
-                    currentWools++;
+                // Ya sabemos que llegamos al límite.
+                if (currentWools >= MAX_WOOL) {
+                    break;
                 }
             }
 
-            // Ya existen las 20 físicamente
+            /*
+             * Ya existen 20 lanas físicas.
+             */
             if (currentWools >= MAX_WOOL) {
                 continue;
             }
 
-            int index = woolSpawnIndex.getOrDefault(c, 0);
+            /*
+             * Generar únicamente las que faltan.
+             *
+             * 20 -> 0
+             * 19 -> 1
+             * 18 -> 2
+             * 15 -> 2
+             */
+            int amountToGenerate = Math.min(
+                    2,
+                    MAX_WOOL - currentWools
+            );
 
-            double radius = 0.90;
-            double height = 0.15;
+            int index = woolSpawnIndex.getOrDefault(
+                    color,
+                    0
+            );
 
-            // Generamos máximo 2 por ciclo
-            int amountToGenerate =
-                    Math.min(2, MAX_WOOL - currentWools);
+            final double radius = 0.90;
+            final double height = 1.15;
 
             for (int i = 0; i < amountToGenerate; i++) {
 
@@ -256,8 +308,8 @@ public class Team {
                         (index + i) % TOTAL_POSITIONS;
 
                 double angle =
-                        (2 * Math.PI / TOTAL_POSITIONS)
-                                * position;
+                        (2.0 * Math.PI * position)
+                                / TOTAL_POSITIONS;
 
                 double x =
                         Math.cos(angle) * radius;
@@ -266,25 +318,37 @@ public class Team {
                         Math.sin(angle) * radius;
 
                 Location spawnLocation =
-                        l.clone().add(
+                        spawner.clone().add(
                                 x,
-                                1.0 + height,
+                                height,
                                 z
                         );
 
+                /*
+                 * Crear lana.
+                 */
                 ItemStack wool = NBTEditor.set(
-                        Utils.getXMaterialByColor(c).parseItem(),
-                        c.name(),
+                        Utils.getXMaterialByColor(color).parseItem(),
+                        color.name(),
                         "TEAM",
                         "WOOL",
                         "CAPTURE"
                 );
 
-                Item item =
-                        l.getWorld().dropItem(
-                                spawnLocation,
-                                wool
-                        );
+                if (wool == null) {
+                    continue;
+                }
+
+                /*
+                 * MUY IMPORTANTE:
+                 * cada nueva entidad empieza con exactamente 1 lana.
+                 */
+                wool.setAmount(1);
+
+                Item item = world.dropItem(
+                        spawnLocation,
+                        wool
+                );
 
                 item.setVelocity(
                         new Vector(0, 0, 0)
@@ -294,19 +358,24 @@ public class Team {
                         "DROPPED",
                         new FixedMetadataValue(
                                 UltraCTW.get(),
-                                c.name()
+                                color.name()
                         )
                 );
 
-                dropped.computeIfAbsent(
-                        c,
-                        key -> new ArrayList<>()
-                ).add(item);
+                /*
+                 * Guardar referencia.
+                 */
+                items.add(item);
             }
 
+            /*
+             * Continuar con las siguientes posiciones
+             * del círculo.
+             */
             woolSpawnIndex.put(
-                    c,
-                    (index + amountToGenerate) % TOTAL_POSITIONS
+                    color,
+                    (index + amountToGenerate)
+                            % TOTAL_POSITIONS
             );
         }
     }

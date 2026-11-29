@@ -54,10 +54,6 @@ commands:
     aliases: [ hub ]
   uuid:
     description: ver UUID
-  test:
-    description: noneasd
-  rs:
-    description: noneasd
   nickupdate:
     description: Actualizar Nickname
   votemap:
@@ -66,9 +62,11 @@ commands:
     description: Abrir menu de votacion
   settime:
     description: Especificar el tiempo
-  addsk:
-    description: add shopkeeper location
+  setnpc:
+    description: set npcs shopkeeper/kits location
   team:
     description: manage teams in the match
   settings:
     description: Abrir menU de modos
+  buykit:
+    description: Comprar un kit específico

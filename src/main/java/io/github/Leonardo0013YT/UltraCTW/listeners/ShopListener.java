@@ -19,9 +19,9 @@ public class ShopListener implements Listener {
     private final TiendaManager tienda;
     private final UltraCTW plugin;
 
-    public ShopListener(UltraCTW plugin, TiendaManager tienda) {
+    public ShopListener(UltraCTW plugin) {
         this.plugin = plugin;
-        this.tienda = tienda;
+        this.tienda = plugin.getTiendaManager();
     }
 
     @EventHandler

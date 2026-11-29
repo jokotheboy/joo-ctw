@@ -7,6 +7,7 @@ import io.github.Leonardo0013YT.UltraCTW.enums.NPCType;
 import io.github.Leonardo0013YT.UltraCTW.enums.State;
 import io.github.Leonardo0013YT.UltraCTW.helpers.PlayerHelper;
 import io.github.Leonardo0013YT.UltraCTW.interfaces.*;
+import io.github.Leonardo0013YT.UltraCTW.managers.TiendaManager;
 import io.github.Leonardo0013YT.UltraCTW.matchstats.MatchStat;
 import io.github.Leonardo0013YT.UltraCTW.objects.Squared;
 import io.github.Leonardo0013YT.UltraCTW.team.Team;
@@ -68,6 +69,11 @@ public class GameNoState implements Game {
     String worldName;
     int scrimTime = 0;
     private int seconds = 0; // 5 minutos en segundos
+    // NPCS SHOP / KITS
+
+    public static final Map<String, List<Integer>> spawnedNPCs = new HashMap<>();
+    private static int nextNpcId = 500;
+
 
     public GameNoState(UltraCTW plugin, String path, int id) {
         this.name = plugin.getArenas().get(path + ".name");
@@ -250,7 +256,7 @@ public class GameNoState implements Game {
 @Override
 public void reset() {
     //---------------------SHOPKEEPER BY JOKO-------------------
-    //removeShopkeepers(worldName);
+    removeShopkeepers(worldName);
     plugin.getWc().deleteWorld(name);
     winDances.forEach(WinDance::stop);
     winEffects.forEach(WinEffect::stop);
@@ -1570,95 +1576,353 @@ public void reset() {
         }
     }
 
-/*
-    private String getRank(Player p) {
-        if (p.hasPermission("ctw.owner") || p.isOp() ) {
-            return ChatColor.translateAlternateColorCodes('&', "&c&lOWNER &r");
-        } else if (p.hasPermission("ctw.admin")) {
-            return ChatColor.translateAlternateColorCodes('&', "&a&lADMIN &r");
-        } else if (p.hasPermission("ctw.mod")) {
-            return ChatColor.translateAlternateColorCodes('&', "&9&lMOD &r");
-        } else if (p.hasPermission("ctw.host")) {
-            return ChatColor.translateAlternateColorCodes('&', "&2&lHOST &r");
-        } else if (p.hasPermission("ctw.builder")) {
-            return ChatColor.translateAlternateColorCodes('&', "&6&lBUILDER &r");
-        }
-        else if(p.hasPermission("ctw.kick")){
-            return ChatColor.translateAlternateColorCodes('&', "&a&lKICK &r");
-        }else if (p.hasPermission("ctw.mvp")) {
-            return ChatColor.translateAlternateColorCodes('&', "&d&lMISBO &r");
-        }   else if (p.hasPermission("ctw.vip")) {
-            //name de Players con rango custom
-            if(p.getName().equals("Dalyne") || p.getName().equals("CerranoGuapo69")){
-                return ChatColor.translateAlternateColorCodes('&', "&d&l67 &r");
-            }
-            return ChatColor.translateAlternateColorCodes('&', "&e&lMIPIN &r");
+
+    private static synchronized int getNextNpcId() {
+        while (NPC.find(nextNpcId) != null) {
+            nextNpcId++;
         }
 
-        return "";
+        return nextNpcId++;
     }
-*/
 
-//NPCS HYPIXEL
+    private int createNPC(
+            Location location,
+            io.github.gonalez.znpcs.npc.NPCType type,
+            String glowName,
+            List<String> hologram,
+            String command
+    ) {
 
-    public static Map<String, List<Integer>> spawnedNPCs = new HashMap<>();
+        int npcId = getNextNpcId();
+
+        NPCModel model = new NPCModel(npcId)
+                .withNpcType(type)
+                .withLocation(new ZLocation(location))
+                .withSkin("Steve")
+                .withSignature("")
+                .withHologramLines(hologram);
+
+        List<NPCAction> actions = new ArrayList<>();
+        actions.add(new NPCAction("CMD", command));
+
+        model.setClickActions(actions);
+        model.setGlowName(glowName);
+
+        NPC npc = new NPC(model);
+        npc.onLoad(true);
+
+        return npcId;
+    }
+
     public void spawnShopkeepersForWorld(String worldName, Game game) {
 
-        int idx = 500;
+        if (game == null) {
+            return;
+        }
+
+        TiendaManager tienda = plugin.getTiendaManager();
+
+        if (tienda == null) {
+            Bukkit.getLogger().warning("[UltraCTW] TiendaManager is not loaded.");
+            return;
+        }
+
+        /*
+         * Limpiar NPCs anteriores de esta partida/mundo.
+         */
+        removeShopkeepers(worldName);
+
+        /*
+         * IMPORTANTE:
+         * Debe ser el nombre con el que la arena está guardada
+         * dentro de arenas.yml.
+         */
+        String arenaName = game.getName();
+
+        if (arenaName == null || arenaName.isEmpty()) {
+            Bukkit.getLogger().warning("[UltraCTW] Could not get arena name.");
+            return;
+        }
+
         for (Team team : game.getTeams().values()) {
-            Location loc = team.getSpawn().clone();
-            org.bukkit.util.Vector forward = loc.getDirection().normalize().multiply(2); // 2 bloques adelante
-            org.bukkit.util.Vector right = forward.clone().crossProduct(new Vector(0, 1, 0)).normalize().multiply(2); // 2 derecha
-            loc.add(forward).add(right);
-            ZLocation zLoc = new ZLocation(loc);
 
-            try {
-                int npcId = idx;
+            if (team == null || team.getColor() == null) {
+                continue;
+            }
 
-                NPCModel model = new NPCModel(npcId)
-                        .withNpcType(io.github.gonalez.znpcs.npc.NPCType.BLAZE)
-                        .withLocation(zLoc)
-                        .withSkin("Steve")
-                        .withSignature("")
-                        .withHologramLines(Arrays.asList(
-                                "§eClick to Open!",
-                                "§b§lShop & Kits"
-                        ));
-                // Añadir acción: ejecutar /shop al hacer clic
-                List<NPCAction> actions = new ArrayList<>();
-                actions.add(new NPCAction("CMD", "shop"));
-                model.setClickActions(actions);
-                model.setGlowName("§bTienda");
-                NPC npc = new NPC(model);
-                npc.onLoad(true);
-                spawnedNPCs.computeIfAbsent(worldName, k -> new ArrayList<>()).add(npcId);
-                idx++;
-            } catch (Exception e) {
-                e.printStackTrace();
+            /*
+             * RED / BLUE
+             */
+            String teamName = team.getColor().name();
+
+            String npcBasePath =
+                    "arenas." + arenaName +
+                            ".npc." + teamName;
+
+            /*
+             * Si este team no tiene absolutamente ninguna
+             * configuración de NPCs, simplemente ignorarlo.
+             */
+            if (!plugin.getArenas().isSet(npcBasePath)) {
+                continue;
+            }
+
+            /*
+             * ========================================
+             * SHOPKEEPER
+             * ========================================
+             */
+            String shopPath =
+                    npcBasePath + ".shopkeeper";
+
+            if (plugin.getArenas().isSet(shopPath)) {
+
+                String locationString =
+                        plugin.getArenas().getConfig().getString(shopPath);
+
+                if (locationString != null &&
+                        !locationString.isEmpty()) {
+
+                    try {
+
+                        Location shopLocation =
+                                Utils.getStringLocation(locationString);
+
+                        if (shopLocation != null) {
+
+                            /*
+                             * La arena puede estar corriendo en otro
+                             * mundo/clon, así que usamos worldName.
+                             */
+                            World world =
+                                    Bukkit.getWorld(worldName);
+
+                            if (world != null) {
+                                shopLocation.setWorld(world);
+                            }
+
+                            int shopNpcId = createNPC(
+                                    shopLocation,
+                                    io.github.gonalez.znpcs.npc.NPCType.BLAZE,
+                                    "§bShop",
+                                    Arrays.asList(
+                                            "§eClick to Open!",
+                                            "§b§lSHOP"
+                                    ),
+                                    "shop"
+                            );
+
+                            spawnedNPCs
+                                    .computeIfAbsent(
+                                            worldName,
+                                            k -> new ArrayList<>()
+                                    )
+                                    .add(shopNpcId);
+                        }
+
+                    } catch (Exception e) {
+
+                        Bukkit.getLogger().warning(
+                                "[UltraCTW] Error creating Shopkeeper for team "
+                                        + teamName
+                                        + " in arena "
+                                        + arenaName
+                        );
+
+                        e.printStackTrace();
+                    }
+                }
+            }
+
+            /*
+             * ========================================
+             * KIT NPCs
+             * ========================================
+             */
+
+            List<String> kits = tienda.getKits();
+
+            if (kits == null || kits.isEmpty()) {
+                continue;
+            }
+
+            for (String kitId : kits) {
+
+                if (kitId == null || kitId.isEmpty()) {
+                    continue;
+                }
+
+                String kitPath =
+                        npcBasePath +
+                                ".kits." +
+                                kitId;
+
+                /*
+                 * Este kit no tiene NPC configurado para
+                 * este team -> simplemente ignorarlo.
+                 */
+                if (!plugin.getArenas().isSet(kitPath)) {
+                    continue;
+                }
+
+                String locationString =
+                        plugin.getArenas()
+                                .getConfig()
+                                .getString(kitPath);
+
+                if (locationString == null ||
+                        locationString.isEmpty()) {
+                    continue;
+                }
+
+                try {
+
+                    Location kitLocation =
+                            Utils.getStringLocation(locationString);
+
+                    if (kitLocation == null) {
+
+                        Bukkit.getLogger().warning(
+                                "[UltraCTW] Invalid NPC location for kit "
+                                        + kitId
+                                        + " / team "
+                                        + teamName
+                        );
+
+                        continue;
+                    }
+
+                    /*
+                     * Cambiar el mundo guardado por el mundo
+                     * actual de la partida.
+                     */
+                    World world =
+                            Bukkit.getWorld(worldName);
+
+                    if (world == null) {
+
+                        Bukkit.getLogger().warning(
+                                "[UltraCTW] World not found: "
+                                        + worldName
+                        );
+
+                        continue;
+                    }
+
+                    kitLocation.setWorld(world);
+
+                    String kitName =
+                            tienda.getDisplayName(kitId);
+
+                    int precio =
+                            tienda.getPrecio(kitId);
+
+                    int kitNpcId = createNPC(
+                            kitLocation,
+                            io.github.gonalez.znpcs.npc.NPCType.VILLAGER,
+                            kitName,
+                            Arrays.asList(
+                                    "§eClick to Buy!",
+                                    kitName,
+                                    "§6Price: $" + precio
+                            ),
+                            "buykit " + kitId
+                    );
+
+                    spawnedNPCs
+                            .computeIfAbsent(
+                                    worldName,
+                                    k -> new ArrayList<>()
+                            )
+                            .add(kitNpcId);
+
+                } catch (Exception e) {
+
+                    Bukkit.getLogger().warning(
+                            "[UltraCTW] Error creating NPC for kit "
+                                    + kitId
+                                    + " / team "
+                                    + teamName
+                                    + " / arena "
+                                    + arenaName
+                    );
+
+                    e.printStackTrace();
+                }
             }
         }
     }
 
     public void removeShopkeepers(String worldName) {
-        if (!spawnedNPCs.containsKey(worldName)) return;
 
-        for (int npcId : spawnedNPCs.get(worldName)) {
-            NPC npc = NPC.find(npcId);
-            if (npc != null) {
-                npc.deleteViewers(); // elimina visualmente de todos los jugadores
-                NPC.unregister(npcId); // lo remueve del mapa global
-
-            }
+        if (worldName == null) {
+            return;
         }
 
-        spawnedNPCs.remove(worldName);
+        /*
+         * remove() hace dos cosas:
+         *
+         * 1. Obtiene todos los IDs asociados al mundo.
+         * 2. Elimina inmediatamente la entrada del Map.
+         */
+        List<Integer> npcIds =
+                spawnedNPCs.remove(worldName);
+
+        /*
+         * Si nunca se generaron NPCs en este mundo,
+         * no hay nada que limpiar.
+         */
+        if (npcIds == null ||
+                npcIds.isEmpty()) {
+            return;
+        }
+
+        /*
+         * Copia para evitar ConcurrentModificationException.
+         */
+        for (Integer npcId :
+                new ArrayList<>(npcIds)) {
+
+            if (npcId == null) {
+                continue;
+            }
+
+            try {
+
+                NPC npc =
+                        NPC.find(npcId);
+
+                /*
+                 * Puede que el NPC ya haya sido eliminado
+                 * por otra razón.
+                 */
+                if (npc == null) {
+                    continue;
+                }
+
+                /*
+                 * Eliminarlo de los jugadores.
+                 */
+                npc.deleteViewers();
+
+                /*
+                 * Desregistrarlo completamente de ZNPCs.
+                 */
+                NPC.unregister(npcId);
+
+            } catch (Exception e) {
+
+                Bukkit.getLogger().warning(
+                        "[UltraCTW] Error removing NPC ID: "
+                                + npcId
+                                + " from world "
+                                + worldName
+                );
+
+                e.printStackTrace();
+            }
+        }
     }
-
-
-
-
-
-
 
 
     //COLOR ARMOR
