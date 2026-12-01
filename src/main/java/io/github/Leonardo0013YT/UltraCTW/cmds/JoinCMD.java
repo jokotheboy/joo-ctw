@@ -62,6 +62,9 @@ public class JoinCMD implements CommandExecutor {
                 }
                 //esto agregue para verificar reinicio
                 plugin.getGm().addPlayerGame(p, selected2.getId());
+                if (!plugin.getGm().isPlayerInGame(p)) {
+                    return true;
+                }
                 p.setGameMode(GameMode.SPECTATOR);
 
                 //AL ENTRAR A UNA PARTIDA DESDE EL LOBBY PONER EN AVENTURA PARA PODER USAR ITEMS

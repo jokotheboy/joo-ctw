@@ -295,6 +295,9 @@ public void reset() {
     starting = plugin.getCm().getStarting();
     time = 0;
     setState(State.WAITING);
+    if (plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled()) {
+        plugin.getRankedManager().checkQueueStartPublic();
+    }
 }
 
     public void updateWorld(World w) {
@@ -753,96 +756,100 @@ public void reset() {
 
         Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, this::reset, 20 * 30); // reset después de 11 segundos
 
-        ItemStack pick = createMapVote();
-        for (Player on : back) {
-            on.setGameMode(GameMode.ADVENTURE);
-            on.setAllowFlight(true);
-            on.setFlying(true);
-            on.getInventory().clear();
-            on.getInventory().setItem(4, pick);  // El slot 5 es el índice 4 (0 basado)
-        }
+        boolean rankedMatch = plugin.getRankedManager() != null && plugin.getRankedManager().isRankedGame(this);
+        if (!rankedMatch) {
+            ItemStack pick = createMapVote();
+            for (Player on : back) {
+                on.setGameMode(GameMode.ADVENTURE);
+                on.setAllowFlight(true);
+                on.setFlying(true);
+                on.getInventory().clear();
+                on.getInventory().setItem(4, pick);  // El slot 5 es el índice 4 (0 basado)
+            }
 
-        // ⏳ Votación de mapas (30 segundos)
-        new BukkitRunnable() {
-            int seconds = 30;
+            // ⏳ Votación de mapas (30 segundos)
+            new BukkitRunnable() {
+                int seconds = 30;
 
-            @Override
-            public void run() {
+                @Override
+                public void run() {
 
-                if (seconds == 30 || seconds == 15 || seconds <= 5) {
-                    for (Player on : new ArrayList<>(back)) {
-                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
-                        on.sendMessage("§eYou have §a" + seconds + "s §eto vote the next map.");
-                        TitleAPI.sendTitle(on,10,40,10,"§a"+seconds,"§eMap Vote Time");
-                        on.playSound(on.getLocation(), Sound.NOTE_PLING, 1.0f, 1.5f);
-                    }
-                }
-
-                if (seconds <= 0) {
-                    this.cancel();
-
-// Mostrar top 3 de mapas votados
-                    LinkedHashMap<String, Integer> topVoted = getTopVotedMaps(3);
-                    if (!topVoted.isEmpty()) {
+                    if (seconds == 30 || seconds == 15 || seconds <= 5) {
                         for (Player on : new ArrayList<>(back)) {
                             if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
-                            on.sendMessage("§6§lTop 3 voted maps:");
-                            int position = 1;
-                            for (Map.Entry<String, Integer> entry : topVoted.entrySet()) {
-                                on.sendMessage(" §e" + position + ". §a" + entry.getKey() + " §7- §b" + entry.getValue() + " votes");
-                                position++;
-                            }
+                            on.sendMessage("§eYou have §a" + seconds + "s §eto vote the next map.");
+                            TitleAPI.sendTitle(on,10,40,10,"§a"+seconds,"§eMap Vote Time");
+                            on.playSound(on.getLocation(), Sound.NOTE_PLING, 1.0f, 1.5f);
                         }
                     }
 
-// Seleccionar el mapa más votado
-                    String mostVoted = topVoted.entrySet().stream().findFirst().map(Map.Entry::getKey).orElse(null);
+                    if (seconds <= 0) {
+                        this.cancel();
 
-                    if (mostVoted != null) {
-                        for (Player on : new ArrayList<>(back)) {
-                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
-                            on.sendMessage("§a¡Next map: §e" + mostVoted + "§a!");
-                        }
-                        plugin.getGm().setSelectedGame(plugin.getGm().getGameByName(mostVoted));
-                    } else {
-                        Game selectedGame = new ArrayList<>(plugin.getGm().getGames().values()).get(ThreadLocalRandom.current().nextInt(0, plugin.getGm().getGames().values().size()));
-                        plugin.getGm().setSelectedGame(selectedGame);
-                        for (Player on : new ArrayList<>(back)) {
-                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
-                            on.sendMessage("§cThere are no votes, next map will be random.");
-                            on.sendMessage("§a¡Next map: §e" + selectedGame.getName()+ "§a!");
-                        }
-                    }
-                    File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
-                    FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
-                    scrimConfig.set("scrimTime", Utils.getScrimTime()); // Se guarda como int
-                    saveFile(scrimConfig, scrimFile, "§aSe reinicio la cuenta");
-                    clearVotes();
-                    clearVoters();
-                    // 🕒 Esperar 5 segundos antes de mover a los jugadores
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                        if (plugin.getCm().isAutoJoinFinish() && !(plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled())) {
+    // Mostrar top 3 de mapas votados
+                        LinkedHashMap<String, Integer> topVoted = getTopVotedMaps(3);
+                        if (!topVoted.isEmpty()) {
                             for (Player on : new ArrayList<>(back)) {
                                 if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
-                                Game g = plugin.getGm().getSelectedGame();
-                                plugin.getGm().addPlayerGame(on, g.getId());
-                                on.setGameMode(GameMode.SPECTATOR);
-                                //DAR ADVENTURE
-                                if(on.hasPermission("ctw.host") || on.isOp()){
-                                    on.setGameMode(GameMode.ADVENTURE);
-                                    on.sendMessage("MOVE WIN");
+                                on.sendMessage("§6§lTop 3 voted maps:");
+                                int position = 1;
+                                for (Map.Entry<String, Integer> entry : topVoted.entrySet()) {
+                                    on.sendMessage(" §e" + position + ". §a" + entry.getKey() + " §7- §b" + entry.getValue() + " votes");
+                                    position++;
                                 }
-                                //DAR ADVENTURE
-                                on.setAllowFlight(true);
-                                on.setFlying(true);
                             }
                         }
-                    }, 20L * 5); // 5 segundos de espera
-                }
 
-                seconds--;
-            }
-        }.runTaskTimer(plugin, 0L, 20L); // cada segundo
+    // Seleccionar el mapa más votado
+                        String mostVoted = topVoted.entrySet().stream().findFirst().map(Map.Entry::getKey).orElse(null);
+
+                        if (mostVoted != null) {
+                            for (Player on : new ArrayList<>(back)) {
+                            if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
+                                on.sendMessage("§a¡Next map: §e" + mostVoted + "§a!");
+                            }
+                            plugin.getGm().setSelectedGame(plugin.getGm().getGameByName(mostVoted));
+                        } else {
+                            Game selectedGame = new ArrayList<>(plugin.getGm().getGames().values()).get(ThreadLocalRandom.current().nextInt(0, plugin.getGm().getGames().values().size()));
+                            plugin.getGm().setSelectedGame(selectedGame);
+                            for (Player on : new ArrayList<>(back)) {
+                            if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
+                                on.sendMessage("§cThere are no votes, next map will be random.");
+                                on.sendMessage("§a¡Next map: §e" + selectedGame.getName()+ "§a!");
+                            }
+                        }
+                        File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
+                        FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
+                        scrimConfig.set("scrimTime", Utils.getScrimTime()); // Se guarda como int
+                        saveFile(scrimConfig, scrimFile, "§aSe reinicio la cuenta");
+                        clearVotes();
+                        clearVoters();
+                        // 🕒 Esperar 5 segundos antes de mover a los jugadores
+                        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                            if (plugin.getCm().isAutoJoinFinish() && !(plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled())) {
+                                for (Player on : new ArrayList<>(back)) {
+                                    if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
+                                    Game g = plugin.getGm().getSelectedGame();
+                                    plugin.getGm().addPlayerGame(on, g.getId());
+                                    on.setGameMode(GameMode.SPECTATOR);
+                                    //DAR ADVENTURE
+                                    if(on.hasPermission("ctw.host") || on.isOp()){
+                                        on.setGameMode(GameMode.ADVENTURE);
+                                        on.sendMessage("MOVE WIN");
+                                    }
+                                    //DAR ADVENTURE
+                                    on.setAllowFlight(true);
+                                    on.setFlying(true);
+                                }
+                            }
+                        }, 20L * 5); // 5 segundos de espera
+                    }
+
+                    seconds--;
+                }
+            }.runTaskTimer(plugin, 0L, 20L); // cada segundo
+
+        }
 
         stopCountdown();
         plugin.getDb().insertMatchStatsBatch(stats);
@@ -1044,7 +1051,7 @@ public void reset() {
             }
         }.runTaskLater(plugin, 20 * 8);
         Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, this::reset, 20 * 11);
-        if (plugin.getCm().isAutoJoinFinish()) {
+        if (plugin.getCm().isAutoJoinFinish() && !(plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled())) {
             new BukkitRunnable() {
                 @Override
                 public void run() {

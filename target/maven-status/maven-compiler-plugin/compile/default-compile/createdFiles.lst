@@ -239,6 +239,7 @@ io\github\Leonardo0013YT\UltraCTW\managers\AddonManager$1.class
 io\github\Leonardo0013YT\UltraCTW\listeners\SetupListener$1.class
 io\github\Leonardo0013YT\UltraCTW\xseries\XPotion.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\wineffects\WinEffectIceWalker$1.class
+io\github\Leonardo0013YT\UltraCTW\managers\RankedManager$7.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\windances\WinDanceDestroyIsland.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\windances\WinDanceWolfs.class
 io\github\Leonardo0013YT\UltraCTW\game\GameNoState$2.class
@@ -270,6 +271,7 @@ io\github\Leonardo0013YT\UltraCTW\team\Team$1.class
 io\github\Leonardo0013YT\UltraCTW\UltraCTW.class
 io\github\Leonardo0013YT\UltraCTW\enums\PhaseType.class
 io\github\Leonardo0013YT\UltraCTW\listeners\PlayerListener$1.class
+io\github\Leonardo0013YT\UltraCTW\managers\RankedManager$8.class
 io\github\Leonardo0013YT\UltraCTW\nms\NMS_v1_8_r3.class
 io\github\Leonardo0013YT\UltraCTW\database\MySQLDatabase$1.class
 io\github\Leonardo0013YT\UltraCTW\nms\NMSReflection.class

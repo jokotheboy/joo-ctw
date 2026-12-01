@@ -30,7 +30,8 @@ public class RankedManager {
     public enum RankedPhase { IDLE, QUEUE, CAPTAIN_VOTE, ARENA_VETO, PICKING, PREPARATION, PLAYING }
 
     private final UltraCTW plugin;
-    private final LinkedHashSet<UUID> queue = new LinkedHashSet<>();
+    private final LinkedHashSet<UUID> queue = new LinkedHashSet<>(); // waiting queue
+    private final List<UUID> matchPlayers = new ArrayList<>(); // active match participants
     private final Map<UUID, Boolean> captainVotes = new ConcurrentHashMap<>();
     private final Set<UUID> captainCandidates = new LinkedHashSet<>();
     private final List<UUID> captains = new ArrayList<>();
@@ -43,6 +44,7 @@ public class RankedManager {
     private final Set<String> vetoBanned = new HashSet<>();
     private final Map<UUID, Integer> teamAssignments = new HashMap<>();
     private final Map<UUID, List<org.bukkit.entity.ArmorStand>> pickHolograms = new HashMap<>();
+    private final Map<UUID, BukkitTask> pendingRejoins = new HashMap<>();
 
     private RankedPhase phase = RankedPhase.IDLE;
     private BukkitTask countdownTask;
@@ -85,6 +87,30 @@ public class RankedManager {
         return getConfig().getBoolean("enabled", false);
     }
 
+    public RankedPhase getPhase() {
+        return phase;
+    }
+
+    public Game getRankedGame() {
+        return rankedGame;
+    }
+
+    public boolean isRankedGame(Game game) {
+        return game != null && rankedGame != null && rankedGame.equals(game);
+    }
+
+    public boolean canEnterArena(Player p, Game game) {
+        if (!isEnabled()) return true;
+        if (p == null || game == null) return false;
+        if (phase == RankedPhase.PREPARATION || phase == RankedPhase.PLAYING) {
+            return true;
+        }
+        String phaseName = phase != null ? phase.name() : "IDLE";
+        p.sendMessage(plugin.getLang().get(p, "ranked.cannotJoinArena")
+                .replace("<state>", phaseName));
+        return false;
+    }
+
     public void setEnabled(boolean enabled) {
         FileConfiguration cfg = getConfig();
         cfg.set("enabled", enabled);
@@ -110,7 +136,7 @@ public class RankedManager {
     }
 
     public boolean isInQueue(UUID uuid) {
-        return queue.contains(uuid);
+        return queue.contains(uuid) || matchPlayers.contains(uuid);
     }
 
     public void joinQueue(Player p) {
@@ -122,17 +148,15 @@ public class RankedManager {
             p.sendMessage(plugin.getLang().get(p, "ranked.alreadyInGame"));
             return;
         }
-        if (queue.contains(p.getUniqueId())) {
+        if (queue.contains(p.getUniqueId()) || matchPlayers.contains(p.getUniqueId())) {
             p.sendMessage(plugin.getLang().get(p, "ranked.alreadyInQueue"));
             return;
         }
-        if (phase != RankedPhase.IDLE && phase != RankedPhase.QUEUE) {
-            p.sendMessage(plugin.getLang().get(p, "ranked.matchInProgress"));
-            return;
-        }
         queue.add(p.getUniqueId());
-        phase = RankedPhase.QUEUE;
-        broadcast(plugin.getLang().get("ranked.joinQueue")
+        if (phase == RankedPhase.IDLE) {
+            phase = RankedPhase.QUEUE;
+        }
+        broadcastWaiting(plugin.getLang().get("ranked.joinQueue")
                 .replace("<player>", p.getName())
                 .replace("<current>", String.valueOf(queue.size()))
                 .replace("<max>", String.valueOf(getRequiredPlayers())));
@@ -142,27 +166,43 @@ public class RankedManager {
     }
 
     public void leaveQueue(Player p) {
+        if (matchPlayers.contains(p.getUniqueId()) && teamAssignments.containsKey(p.getUniqueId())) {
+            p.sendMessage(plugin.getLang().get(p, "ranked.matchInProgress"));
+            return;
+        }
+        if (matchPlayers.contains(p.getUniqueId())) {
+            p.sendMessage(plugin.getLang().get(p, "ranked.matchInProgress"));
+            return;
+        }
         if (!queue.remove(p.getUniqueId())) {
             p.sendMessage(plugin.getLang().get(p, "ranked.notInQueue"));
             return;
         }
         captainVotes.remove(p.getUniqueId());
         readyPlayers.remove(p.getUniqueId());
-        broadcast(plugin.getLang().get("ranked.leaveQueue")
+        broadcastWaiting(plugin.getLang().get("ranked.leaveQueue")
                 .replace("<player>", p.getName())
                 .replace("<current>", String.valueOf(queue.size()))
                 .replace("<max>", String.valueOf(getRequiredPlayers())));
         if (queue.size() < getRequiredPlayers() && countdownTask != null) {
             cancelCountdown();
-            broadcast(plugin.getLang().get("ranked.countdownCancelled"));
+            broadcastWaiting(plugin.getLang().get("ranked.countdownCancelled"));
         }
-        if (phase == RankedPhase.QUEUE && queue.isEmpty()) {
+        if (phase == RankedPhase.QUEUE && queue.isEmpty() && matchPlayers.isEmpty()) {
             phase = RankedPhase.IDLE;
         }
     }
 
+    public void checkQueueStartPublic() {
+        checkQueueStart();
+    }
+
     private void checkQueueStart() {
-        if (queue.size() >= getRequiredPlayers() && countdownTask == null && phase == RankedPhase.QUEUE) {
+        if ((phase == RankedPhase.IDLE || phase == RankedPhase.QUEUE)
+                && matchPlayers.isEmpty()
+                && queue.size() >= getRequiredPlayers()
+                && countdownTask == null) {
+            if (phase == RankedPhase.IDLE) phase = RankedPhase.QUEUE;
             startQueueCountdown();
         }
     }
@@ -179,7 +219,7 @@ public class RankedManager {
             if (spawn != null && spawn.getWorld() != null) dest = spawn;
         }
         if (dest == null) dest = plugin.getCm().getMainLobby();
-        for (UUID uuid : new ArrayList<>(queue)) {
+        for (UUID uuid : new ArrayList<>(matchPlayers)) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null || !p.isOnline()) continue;
             if (dest != null && dest.getWorld() != null) p.teleport(dest);
@@ -191,11 +231,15 @@ public class RankedManager {
         io.github.Leonardo0013YT.UltraCTW.config.Settings arenas = new io.github.Leonardo0013YT.UltraCTW.config.Settings(plugin, "arenas", true, true);
         List<Game> rankedMaps = new ArrayList<>();
         for (Game g : plugin.getGm().getGames().values()) {
-            if (arenas.getConfig().getBoolean("arenas." + g.getName() + ".ranked-mode")) {
+            if (arenas.getConfig().getBoolean("arenas." + g.getName() + ".ranked-mode") && isRankedArenaAvailable(g)) {
                 rankedMaps.add(g);
             }
         }
         return rankedMaps;
+    }
+
+    private boolean isRankedArenaAvailable(Game g) {
+        return g != null && g.isState(State.WAITING);
     }
 
     private Game selectRankedArena() {
@@ -207,6 +251,8 @@ public class RankedManager {
         if (votes.contains("votos")) {
             for (String map : votes.getConfigurationSection("votos").getKeys(false)) {
                 if (!arenas.getConfig().getBoolean("arenas." + map + ".ranked-mode")) continue;
+                Game g = plugin.getGm().getGameByName(map);
+                if (!isRankedArenaAvailable(g)) continue;
                 int v = votes.getInt("votos." + map, 0);
                 if (v > maxVotes) {
                     maxVotes = v;
@@ -217,11 +263,12 @@ public class RankedManager {
         Game selected = null;
         if (topMap != null) {
             selected = plugin.getGm().getGameByName(topMap);
+            if (!isRankedArenaAvailable(selected)) selected = null;
         }
         if (selected == null) {
             List<Game> rankedMaps = new ArrayList<>();
             for (Game g : plugin.getGm().getGames().values()) {
-                if (arenas.getConfig().getBoolean("arenas." + g.getName() + ".ranked-mode")) {
+                if (arenas.getConfig().getBoolean("arenas." + g.getName() + ".ranked-mode") && isRankedArenaAvailable(g)) {
                     rankedMaps.add(g);
                 }
             }
@@ -267,15 +314,23 @@ public class RankedManager {
     private void startCaptainVote() {
         removeOfflineFromQueue();
         if (queue.size() < getRequiredPlayers()) {
-            phase = RankedPhase.QUEUE;
-            broadcast(plugin.getLang().get("ranked.notEnoughPlayers"));
+            if (matchPlayers.isEmpty()) phase = RankedPhase.QUEUE;
+            broadcastWaiting(plugin.getLang().get("ranked.notEnoughPlayers"));
             checkQueueStart();
             return;
         }
+        // Select only the required players in queue order for this match
+        matchPlayers.clear();
+        int needed = getRequiredPlayers();
+        java.util.Iterator<UUID> itq = queue.iterator();
+        while (itq.hasNext() && matchPlayers.size() < needed) {
+            matchPlayers.add(itq.next());
+            itq.remove();
+        }
         ensurePlayersInGame();
-        if (queue.size() <= 2) {
+        if (matchPlayers.size() <= 2) {
             captains.clear();
-            captains.addAll(queue);
+            captains.addAll(matchPlayers);
             broadcast(plugin.getLang().get("ranked.captainsSelected")
                     .replace("<captain1>", captains.size() > 0 ? Bukkit.getOfflinePlayer(captains.get(0)).getName() : "?")
                     .replace("<captain2>", captains.size() > 1 ? Bukkit.getOfflinePlayer(captains.get(1)).getName() : "?"));
@@ -287,7 +342,7 @@ public class RankedManager {
         captainVotes.clear();
         captainCandidates.clear();
         captains.clear();
-        captainCandidates.addAll(queue);
+        captainCandidates.addAll(matchPlayers);
         voteCountdown = getConfig().getInt("queue.captainVoteSeconds", 20);
         broadcast(plugin.getLang().get("ranked.captainVoteStart").replace("<seconds>", String.valueOf(voteCountdown)));
         sendCaptainVoteButtons();
@@ -295,11 +350,12 @@ public class RankedManager {
         voteTask = new BukkitRunnable() {
             @Override
             public void run() {
-                removeOfflineFromQueue();
-                if (queue.size() < getRequiredPlayers()) {
+                removeOfflineFromMatch();
+                if (matchPlayers.size() < getRequiredPlayers()) {
                     cancelVote();
-                    phase = RankedPhase.QUEUE;
                     broadcast(plugin.getLang().get("ranked.notEnoughPlayers"));
+                    returnMatchPlayersToQueueFront();
+                    resetRanked();
                     checkQueueStart();
                     return;
                 }
@@ -317,7 +373,7 @@ public class RankedManager {
     }
 
     private void sendCaptainVoteButtons() {
-        List<UUID> list = new ArrayList<>(queue);
+        List<UUID> list = new ArrayList<>(matchPlayers);
         for (UUID uuid : list) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null) continue;
@@ -335,12 +391,12 @@ public class RankedManager {
             voter.sendMessage(plugin.getLang().get(voter, "ranked.noVoteNow"));
             return;
         }
-        if (!queue.contains(voter.getUniqueId())) {
+        if (!matchPlayers.contains(voter.getUniqueId())) {
             voter.sendMessage(plugin.getLang().get(voter, "ranked.notInQueue"));
             return;
         }
         Player target = Bukkit.getPlayerExact(targetName);
-        if (target == null || !queue.contains(target.getUniqueId())) {
+        if (target == null || !matchPlayers.contains(target.getUniqueId())) {
             voter.sendMessage(plugin.getLang().get(voter, "ranked.voteTargetInvalid"));
             return;
         }
@@ -358,7 +414,7 @@ public class RankedManager {
 
     private void selectCaptainsFromVotes() {
         ensurePlayersInGame();
-        List<UUID> sorted = new ArrayList<>(queue);
+        List<UUID> sorted = new ArrayList<>(matchPlayers);
         sorted.sort((a, b) -> Integer.compare(pickOrder.getOrDefault(b, 0), pickOrder.getOrDefault(a, 0)));
         captains.clear();
         for (UUID uuid : sorted) {
@@ -366,7 +422,7 @@ public class RankedManager {
             if (Bukkit.getPlayer(uuid) != null) captains.add(uuid);
         }
         while (captains.size() < 2) {
-            for (UUID uuid : queue) {
+            for (UUID uuid : matchPlayers) {
                 if (!captains.contains(uuid) && Bukkit.getPlayer(uuid) != null) {
                     captains.add(uuid);
                     if (captains.size() == 2) break;
@@ -375,8 +431,10 @@ public class RankedManager {
             if (captains.size() < 2) break;
         }
         if (captains.size() < 2) {
-            phase = RankedPhase.QUEUE;
             broadcast(plugin.getLang().get("ranked.notEnoughPlayers"));
+            returnMatchPlayersToQueueFront();
+            resetRanked();
+            checkQueueStart();
             return;
         }
         Player c1 = Bukkit.getPlayer(captains.get(0));
@@ -444,6 +502,66 @@ public class RankedManager {
                 .replace("<captain2>", n2).replace("<team2>", t2));
     }
 
+    public boolean hasTeamAssignment(UUID uuid) {
+        return teamAssignments.containsKey(uuid);
+    }
+
+    public boolean isEligibleForRejoin(Player p, Game game) {
+        if (p == null || game == null) return false;
+        if (phase != RankedPhase.PLAYING) return false;
+        if (rankedGame == null || !rankedGame.equals(game)) return false;
+        if (game.getState() == State.FINISH || game.getState() == State.RESTARTING) return false;
+        if (!matchPlayers.contains(p.getUniqueId())) return false;
+        if (!teamAssignments.containsKey(p.getUniqueId())) return false;
+        return game.getTeamPlayer(p) == null;
+    }
+
+    public void handlePlayerEnterArena(Player p, Game game) {
+        if (!isEligibleForRejoin(p, game)) return;
+        UUID uuid = p.getUniqueId();
+        BukkitTask oldTask = pendingRejoins.remove(uuid);
+        if (oldTask != null) oldTask.cancel();
+        p.sendMessage(plugin.getLang().get(p, "ranked.rejoinCountdown").replace("<seconds>", "5"));
+        BukkitTask task = new BukkitRunnable() {
+            int seconds = 5;
+            @Override
+            public void run() {
+                if (!p.isOnline()) { pendingRejoins.remove(uuid); cancel(); return; }
+                if (phase != RankedPhase.PLAYING || rankedGame == null || !rankedGame.equals(game)) {
+                    pendingRejoins.remove(uuid); cancel(); return;
+                }
+                if (!teamAssignments.containsKey(uuid) || !matchPlayers.contains(uuid)) {
+                    pendingRejoins.remove(uuid); cancel(); return;
+                }
+                if (!plugin.getGm().isPlayerInGame(p) || !game.equals(plugin.getGm().getGameByPlayer(p))) {
+                    pendingRejoins.remove(uuid); cancel(); return;
+                }
+                seconds--;
+                if (seconds <= 0) {
+                    pendingRejoins.remove(uuid);
+                    cancel();
+                    executeRejoin(p, game);
+                    return;
+                }
+                p.sendMessage(plugin.getLang().get(p, "ranked.rejoinCountdown").replace("<seconds>", String.valueOf(seconds)));
+            }
+        }.runTaskTimer(plugin, 20L, 20L);
+        pendingRejoins.put(uuid, task);
+    }
+
+    private void executeRejoin(Player p, Game game) {
+        if (!isEligibleForRejoin(p, game)) return;
+        Integer idx = teamAssignments.get(p.getUniqueId());
+        if (idx == null) return;
+        List<Team> teamList = new ArrayList<>(game.getTeams().values());
+        if (idx < 0 || idx >= teamList.size()) return;
+        Team team = teamList.get(idx);
+        if (game.getTeamPlayer(p) == null) {
+            game.addPlayerTeam(p, team);
+        }
+        p.sendMessage(plugin.getLang().get(p, "ranked.rejoined"));
+    }
+
     private void applyTeamAssignments(Game game) {
         if (game == null) return;
         List<Team> teamList = new ArrayList<>(game.getTeams().values());
@@ -506,7 +624,7 @@ public class RankedManager {
             return;
         }
         Player target = Bukkit.getPlayerExact(targetName);
-        if (target == null || !queue.contains(target.getUniqueId()) || captains.contains(target.getUniqueId()) || isPicked(target.getUniqueId())) {
+        if (target == null || !matchPlayers.contains(target.getUniqueId()) || captains.contains(target.getUniqueId()) || isPicked(target.getUniqueId())) {
             captain.sendMessage(plugin.getLang().get(captain, "ranked.pickInvalid"));
             return;
         }
@@ -575,7 +693,7 @@ public class RankedManager {
     }
 
     private boolean allPicked() {
-        for (UUID uuid : queue) {
+        for (UUID uuid : matchPlayers) {
             if (!isPicked(uuid)) return false;
         }
         return true;
@@ -583,7 +701,7 @@ public class RankedManager {
 
     private List<UUID> getAvailablePickUUIDs() {
         List<UUID> available = new ArrayList<>();
-        for (UUID uuid : queue) {
+        for (UUID uuid : matchPlayers) {
             if (captains.contains(uuid)) continue;
             if (!isPicked(uuid) && Bukkit.getPlayer(uuid) != null) available.add(uuid);
         }
@@ -677,15 +795,18 @@ public class RankedManager {
         if (game == null) game = plugin.getGm().getSelectedGame();
         if (game == null) {
             broadcast(plugin.getLang().get("ranked.noGameAvailable"));
+            returnMatchPlayersToQueueFront();
             resetRanked();
+            // wait for an arena to become available; GameNoState.reset() will trigger checkQueueStartPublic()
             return;
         }
         this.rankedGame = game;
         plugin.getGm().setSelectedGame(game);
-        for (UUID uuid : new ArrayList<>(queue)) {
+        for (UUID uuid : new ArrayList<>(matchPlayers)) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null || !p.isOnline()) {
-                queue.remove(uuid);
+                matchPlayers.remove(uuid);
+                teamAssignments.remove(uuid);
                 plugin.getDiscordManager().moveToWaitingRoom(uuid);
             } else if (!plugin.getGm().isPlayerInGame(p)) {
                 plugin.getGm().addPlayerGame(p, game.getId());
@@ -704,7 +825,13 @@ public class RankedManager {
     public void onRankedMatchEnd(Game game, Team winner) {
         if (phase != RankedPhase.PLAYING) return;
         applyElo(game, winner);
-        List<UUID> toSend = new ArrayList<>(queue);
+        java.util.LinkedHashSet<UUID> toSendSet = new java.util.LinkedHashSet<>(matchPlayers);
+        if (game != null) {
+            for (Player sp : new ArrayList<>(game.getSpectators())) {
+                if (sp != null) toSendSet.add(sp.getUniqueId());
+            }
+        }
+        List<UUID> toSend = new ArrayList<>(toSendSet);
         new BukkitRunnable() {
             int seconds = 5;
             @Override
@@ -719,18 +846,28 @@ public class RankedManager {
                             } else if (plugin.getCm().getMainLobby() != null && plugin.getCm().getMainLobby().getWorld() != null) {
                                 p.teleport(plugin.getCm().getMainLobby());
                             }
-                        p.setGameMode(org.bukkit.GameMode.SURVIVAL);
-                        p.setAllowFlight(false);
-                        p.setFlying(false);
+                            p.setGameMode(org.bukkit.GameMode.SURVIVAL);
+                            p.setAllowFlight(false);
+                            p.setFlying(false);
                         }
                     }
                     resetRanked();
+                    checkQueueStart();
                     cancel();
                     return;
                 }
                 broadcast(plugin.getLang().get("ranked.lobbyCountdown").replace("<seconds>", String.valueOf(seconds)));
                 broadcastTitle(ChatColor.GOLD + String.valueOf(seconds), ChatColor.YELLOW + "Volviendo al lobby");
                 broadcastSound("NOTE_STICKS");
+                // also show countdown to spectators who might not be in matchPlayers broadcast targets
+                for (UUID uuid : toSend) {
+                    Player p = Bukkit.getPlayer(uuid);
+                    if (p != null && p.isOnline() && !matchPlayers.contains(uuid)) {
+                        sendTitle(p, ChatColor.GOLD + String.valueOf(seconds), ChatColor.YELLOW + "Volviendo al lobby");
+                        p.sendMessage(plugin.getLang().get(p, "ranked.lobbyCountdown").replace("<seconds>", String.valueOf(seconds)));
+                        playSound(p, "NOTE_STICKS");
+                    }
+                }
                 seconds--;
             }
         }.runTaskTimer(plugin, 0L, 20L);
@@ -781,8 +918,10 @@ public class RankedManager {
         if (pickTask != null) { pickTask.cancel(); pickTask = null; }
         if (preparationTask != null) { preparationTask.cancel(); preparationTask = null; }
         if (vetoTask != null) { vetoTask.cancel(); vetoTask = null; }
+        for (BukkitTask t2 : pendingRejoins.values()) { if (t2 != null) t2.cancel(); }
+        pendingRejoins.clear();
         clearBoxes();
-        queue.clear();
+        matchPlayers.clear();
         captainVotes.clear();
         captainCandidates.clear();
         captains.clear();
@@ -795,12 +934,12 @@ public class RankedManager {
         vetoPool.clear();
         vetoBanned.clear();
         teamAssignments.clear();
-        phase = RankedPhase.IDLE;
         rankedGame = null;
+        phase = queue.isEmpty() ? RankedPhase.IDLE : RankedPhase.QUEUE;
     }
 
-    private void removeOfflineFromQueue() {
-        Iterator<UUID> it = queue.iterator();
+    private void removeOfflineFromMatch() {
+        Iterator<UUID> it = matchPlayers.iterator();
         while (it.hasNext()) {
             UUID uuid = it.next();
             Player p = Bukkit.getPlayer(uuid);
@@ -808,12 +947,43 @@ public class RankedManager {
                 it.remove();
                 captainVotes.remove(uuid);
                 readyPlayers.remove(uuid);
+                teamAssignments.remove(uuid);
+                plugin.getDiscordManager().moveToWaitingRoom(uuid);
+            }
+        }
+    }
+
+
+    private void returnMatchPlayersToQueueFront() {
+        java.util.List<UUID> toReturn = new java.util.ArrayList<>(matchPlayers);
+        matchPlayers.clear();
+        java.util.LinkedHashSet<UUID> newQueue = new java.util.LinkedHashSet<>(toReturn);
+        newQueue.addAll(queue);
+        queue.clear();
+        queue.addAll(newQueue);
+    }
+    private void removeOfflineFromQueue() {
+        Iterator<UUID> it = queue.iterator();
+        while (it.hasNext()) {
+            UUID uuid = it.next();
+            Player p = Bukkit.getPlayer(uuid);
+            if (p == null || !p.isOnline()) {
+                it.remove();
                 plugin.getDiscordManager().moveToWaitingRoom(uuid);
             }
         }
     }
 
     private void broadcast(String msg) {
+        java.util.Collection<UUID> targets = !matchPlayers.isEmpty() ? matchPlayers : queue;
+        for (UUID uuid : targets) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null) p.sendMessage(msg);
+        }
+        Bukkit.getConsoleSender().sendMessage("[Ranked] " + ChatColor.stripColor(msg));
+    }
+
+    private void broadcastWaiting(String msg) {
         for (UUID uuid : queue) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null) p.sendMessage(msg);
@@ -827,7 +997,8 @@ public class RankedManager {
     }
 
     private void broadcastTitle(String title, String subtitle) {
-        for (UUID uuid : queue) {
+        java.util.Collection<UUID> targets = !matchPlayers.isEmpty() ? matchPlayers : queue;
+        for (UUID uuid : targets) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null) sendTitle(p, title, subtitle);
         }
@@ -841,7 +1012,8 @@ public class RankedManager {
     }
 
     private void broadcastSound(String sound) {
-        for (UUID uuid : queue) {
+        java.util.Collection<UUID> targets = !matchPlayers.isEmpty() ? matchPlayers : queue;
+        for (UUID uuid : targets) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null) playSound(p, sound);
         }
@@ -883,7 +1055,7 @@ public class RankedManager {
         if (spawn == null || spawn.getWorld() == null) return;
         List<Location> boxes = getConfiguredBoxes();
         int boxIndex = 0;
-        for (UUID uuid : queue) {
+        for (UUID uuid : matchPlayers) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null) continue;
             if (captains.contains(uuid)) {
@@ -1030,6 +1202,7 @@ public class RankedManager {
         }
         if (vetoPool.isEmpty()) {
             broadcast(plugin.getLang().get("ranked.noRankedArenas"));
+            returnMatchPlayersToQueueFront();
             resetRanked();
             return;
         }
@@ -1203,7 +1376,7 @@ public class RankedManager {
     }
 
     public void giveRankedItemsToAll() {
-        for (UUID uuid : queue) {
+        for (UUID uuid : matchPlayers) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null && p.isOnline()) giveRankedItems(p);
         }
@@ -1278,21 +1451,39 @@ public class RankedManager {
     private void startArenaPrepAfterVeto() {
         assignCaptainsToTeams();
         clearBoxes();
-        ensurePlayersInGameArena();
-        applyTeamAssignments(rankedGame);
         phase = RankedPhase.PREPARATION;
         readyPlayers.clear();
         preparationCountdown = 120;
-        broadcast(plugin.getLang().get("ranked.preparationStart").replace("<seconds>", String.valueOf(preparationCountdown)));
-        broadcast(plugin.getLang().get("ranked.readyInstructions"));
-        startPreparationTimer();
+        new BukkitRunnable() {
+            int seconds = 5;
+            @Override
+            public void run() {
+                if (phase != RankedPhase.PREPARATION || rankedGame == null) {
+                    cancel();
+                    return;
+                }
+                if (seconds <= 0) {
+                    ensurePlayersInGameArena();
+                    applyTeamAssignments(rankedGame);
+                    broadcast(plugin.getLang().get("ranked.preparationStart").replace("<seconds>", String.valueOf(preparationCountdown)));
+                    broadcast(plugin.getLang().get("ranked.readyInstructions"));
+                    startPreparationTimer();
+                    cancel();
+                    return;
+                }
+                broadcast(plugin.getLang().get("ranked.arenaTeleportCountdown").replace("<seconds>", String.valueOf(seconds)));
+                broadcastTitle(ChatColor.GOLD + String.valueOf(seconds), ChatColor.YELLOW + "Moviendo a la arena");
+                broadcastSound("NOTE_STICKS");
+                seconds--;
+            }
+        }.runTaskTimer(plugin, 0L, 20L);
     }
 
     private void ensurePlayersInGameArena() {
         if (rankedGame == null) rankedGame = plugin.getGm().getSelectedGame();
         if (rankedGame == null) return;
         plugin.getGm().setSelectedGame(rankedGame);
-        for (UUID uuid : new ArrayList<>(queue)) {
+        for (UUID uuid : new ArrayList<>(matchPlayers)) {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null || !p.isOnline()) continue;
             if (!plugin.getGm().isPlayerInGame(p)) {

@@ -1718,6 +1718,7 @@ ranked:
   pickInvalid: "&cNo puedes pickear a ese jugador."
   playerPicked: "&e<captain> &fpickeó a &a<player> &7(<team>&7)"
   autoPick: "&ePick automático: &a<player>"
+  arenaTeleportCountdown: "&eMoviendo a la arena en &c<seconds>s&e..."
   preparationStart: "&eFase de preparación: &c<seconds>s&e. Capitanes usen &a/ready &eo &c/unready&e."
   readyInstructions: "&7Los capitanes pueden acelerar el inicio con &a/ready&7."
   preparationCountdown: "&eLa partida inicia en &c<seconds>s&e..."
@@ -1757,6 +1758,9 @@ ranked:
   setTeamSize: "&aTeamSize de ranked actualizado a &e<size>&a."
   seasonSet: "&aTemporada ranked establecida a &e<season>&a."
   lobbyCountdown: "&eVolviendo al lobby en &c<seconds>s&e."
+  rejoinCountdown: "&eReincorporándote a la partida ranked en &c<seconds>s&e..."
+  rejoined: "&aHas sido reincorporado a tu equipo ranked."
+  cannotJoinArena: "&cNo puedes entrar a la arena mientras el modo ranked está activo. Solo se permite cuando una ranked está en PREPARATION o PLAYING. &7Estado actual: &e<state>&7."
   usageSetTeamSize: "&cUso: /ranked setteamsize <numero>"
   help: |-
     &e/ranked join &7- Entrar a la cola ranked

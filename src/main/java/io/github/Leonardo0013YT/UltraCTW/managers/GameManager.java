@@ -145,6 +145,9 @@ public class GameManager {
 
     public void addPlayerGame(Player p, int id) {
         Game game = games.get(id);
+        if (plugin.getRankedManager() != null && !plugin.getRankedManager().canEnterArena(p, game)) {
+            return;
+        }
         playerGame.put(p.getUniqueId(), id);
         game.addPlayer(p);
         //agregue esto
@@ -153,6 +156,9 @@ public class GameManager {
         plugin.getGm().getGameByPlayer(p).sendGameMessage(ChatColor.translateAlternateColorCodes('&', "&e"+p.getName()+" &fjoined the game "
                 +"&7(&a"+String.valueOf(jugando)+"/"+String.valueOf(max)+"&7)"));
         //agregue esto end
+        if (plugin.getRankedManager() != null) {
+            plugin.getRankedManager().handlePlayerEnterArena(p, game);
+        }
     }
 
     public void addPlayerGameFlag(Player p, int id) {

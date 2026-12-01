@@ -59,9 +59,14 @@ public class RankedListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
-        if (plugin.getRankedManager() != null && plugin.getRankedManager().isInQueue(p.getUniqueId())) {
-            plugin.getRankedManager().leaveQueue(p);
+        if (plugin.getRankedManager() == null) return;
+        if (!plugin.getRankedManager().isInQueue(p.getUniqueId())) return;
+        // Allow ranked rejoin during PLAYING if player has team assignment
+        if (plugin.getRankedManager().getPhase() == io.github.Leonardo0013YT.UltraCTW.managers.RankedManager.RankedPhase.PLAYING
+                && plugin.getRankedManager().hasTeamAssignment(p.getUniqueId())) {
+            return;
         }
+        plugin.getRankedManager().leaveQueue(p);
     }
 
     @EventHandler
