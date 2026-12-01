@@ -51,6 +51,15 @@ public class VoteMapCMD implements CommandExecutor {
             return true;
         }
 
+        boolean rankedEnabled = plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled();
+        if (rankedEnabled) {
+            io.github.Leonardo0013YT.UltraCTW.config.Settings arenas = new io.github.Leonardo0013YT.UltraCTW.config.Settings(plugin, "arenas", true, true);
+            if (!arenas.getConfig().getBoolean("arenas." + votedMap + ".ranked-mode")) {
+                player.sendMessage("§cThat map is not available for ranked voting.");
+                return true;
+            }
+        }
+
         File file = new File(plugin.getDataFolder(), "votes.yml");
         FileConfiguration config = YamlConfiguration.loadConfiguration(file);
 

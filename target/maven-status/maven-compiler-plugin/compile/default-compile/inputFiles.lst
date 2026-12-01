@@ -88,6 +88,7 @@ C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\inventories\LobbyShopMenu.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\xseries\XPotion.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\nms\NMS_v1_8_r3.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\ReadyCMD.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\killeffects\KillEffectFlowerPower.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\windances\WinDanceFireworks.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\api\events\PlayerLoadEvent.java
@@ -112,6 +113,8 @@ C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\utils\MetricsLite.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\inventories\setup\SetupKillSoundMenu.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\scoreboard\bukkit\util\NMS.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\UnreadyCMD.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\RankedCMD.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\listeners\MenuListener.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\managers\KitManager.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\RefreshCMD.java
@@ -120,6 +123,7 @@ C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\inventories\setup\SetupArenaMenu.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\customs\CustomScoreboard.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\CycleCMD.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\managers\RankedManager.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\setup\TrailSetup.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\config\Settings.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\game\GameFlag.java
@@ -172,6 +176,7 @@ C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\listeners\CycleGUI.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\migrators\CTWMigrator.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\inventories\setup\SetupTrailMenu.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\listeners\RankedListener.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\placeholders\Placeholders.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\killeffects\KillEffectCookieFountain.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\killeffects\KillEffectFirework.java
@@ -189,6 +194,7 @@ C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\objects\ObjectPotion.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\placeholders\MVdWPlaceholders.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\enums\State.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\LinkCMD.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\managers\TiendaManager.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\wineffects\WinEffectFireworks.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\managers\LevelManager.java
@@ -209,6 +215,7 @@ C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\killeffects\KillEffectSquid.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cosmetics\killeffects\KillEffectTNT.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\listeners\PlayerListener.java
+C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\managers\DiscordManager.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\refrshcmd.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\UltraCTW.java
 C:\Users\PC\Desktop\ctwultra\UltraCTW HYP\src\main\java\io\github\Leonardo0013YT\UltraCTW\cmds\PickCMD.java

@@ -29,7 +29,7 @@ public class MySQLDatabase implements IDatabase {
     public HikariDataSource hikari;
     public  Connection connection;
 
-    private String CREATE_PD_DB = "CREATE TABLE IF NOT EXISTS UltraCTW_PD(UUID varchar(36) primary key, Name varchar(36), Data TEXT, Kills INT, Wins INT, Captured INT, Bounty DOUBLE, Defenses INT, Deaths INT, Played INT);";
+    private String CREATE_PD_DB = "CREATE TABLE IF NOT EXISTS UltraCTW_PD(UUID varchar(36) primary key, Name varchar(36), Data TEXT, Kills INT, Wins INT, Captured INT, Bounty DOUBLE, Defenses INT, Deaths INT, Played INT, RankedElo INT DEFAULT 1000, RankedWins INT DEFAULT 0, RankedLosses INT DEFAULT 0, RankedPlayed INT DEFAULT 0, DamageDealt DOUBLE DEFAULT 0, ArrowShots INT DEFAULT 0);";
 
     private String CREATE_MATCH_DB =
             "CREATE TABLE IF NOT EXISTS UltraCTW_MATCHES (" +
@@ -40,6 +40,7 @@ public class MySQLDatabase implements IDatabase {
                     "Winner VARCHAR(64), " +
                     "Duration BIGINT, " +
                     "Mode VARCHAR(32), " +
+                    "Season VARCHAR(16) DEFAULT 'S1', " +
                     "EndDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
                     ");";
 
@@ -60,9 +61,10 @@ public class MySQLDatabase implements IDatabase {
                     ");";
 
     private String CREATE_MULTIPLIER = "CREATE TABLE IF NOT EXISTS Multipliers(ID INT AUTO_INCREMENT, Type varchar(10), Name varchar(20), Amount DOUBLE, Ending DATETIME, PRIMARY KEY(ID));";
-    private String INSERT_PD = "INSERT INTO UltraCTW_PD VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE Name=?;";//TEST
-    private String INSERT_PD2 = "INSERT INTO UltraCTW_PD (UUID, Name, Data, Kills, Wins, Captured, Bounty, Defenses, Deaths, Played) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
-    private String SAVE_PD = "UPDATE UltraCTW_PD SET Data=?, Kills=?, Wins=?, Captured=?, Bounty=?, Defenses=?, Deaths=?, Played=? WHERE UUID=?;";
+    private String CREATE_DISCORD_LINKS = "CREATE TABLE IF NOT EXISTS UltraCTW_DiscordLinks(UUID varchar(36) primary key, DiscordID varchar(32));";
+    private String INSERT_PD = "INSERT INTO UltraCTW_PD VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE Name=?;";//TEST
+    private String INSERT_PD2 = "INSERT INTO UltraCTW_PD (UUID, Name, Data, Kills, Wins, Captured, Bounty, Defenses, Deaths, Played, RankedElo, RankedWins, RankedLosses, RankedPlayed, DamageDealt, ArrowShots) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    private String SAVE_PD = "UPDATE UltraCTW_PD SET Data=?, Kills=?, Wins=?, Captured=?, Bounty=?, Defenses=?, Deaths=?, Played=?, RankedElo=?, RankedWins=?, RankedLosses=?, RankedPlayed=?, DamageDealt=?, ArrowShots=? WHERE UUID=?;";
     private String SELECT_PD = "SELECT * FROM UltraCTW_PD WHERE UUID=?;";
     private String RESET = "UPDATE UltraCTW_PD SET Bounty=0;";
     private HashMap<UUID, CTWPlayer> players = new HashMap<>();
@@ -136,14 +138,14 @@ public class MySQLDatabase implements IDatabase {
     }
 
     @Override
-    public int createMatch(String map, String team1, String team2, String winner, long duration, String mode) {
+    public int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season) {
 
         try {
             Connection connection = getConnection();
 
             String sql = "INSERT INTO UltraCTW_MATCHES " +
-                    "(Map, Team1, Team2, Winner, Duration, Mode) " +
-                    "VALUES (?, ?, ?, ?, ?, ?)";
+                    "(Map, Team1, Team2, Winner, Duration, Mode, Season) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
             PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
 
@@ -153,6 +155,7 @@ public class MySQLDatabase implements IDatabase {
             ps.setString(4, winner);
             ps.setLong(5, duration);
             ps.setString(6, mode);
+            ps.setString(7, season == null ? "S1" : season);
 
             ps.executeUpdate();
 
@@ -402,8 +405,12 @@ public class MySQLDatabase implements IDatabase {
             insert.setInt(8, 0);
             insert.setInt(9, 0);
             insert.setInt(10, 0);
+            insert.setInt(11, 1000);
+            insert.setInt(12, 0);
+            insert.setInt(13, 0);
+            insert.setInt(14, 0);
             if (enabled) {
-                insert.setString(11, name);
+                insert.setString(15, name);
                 insert.execute();
             } else {
                 insert.executeUpdate();
@@ -429,7 +436,14 @@ public class MySQLDatabase implements IDatabase {
                 select.setString(1, uuid);
                 ResultSet result = select.executeQuery();
                 if (result.next()) {
-                    loadPlayerData(p, plugin.fromStringCTWPlayer(result.getString("Data")));
+                    CTWPlayer pd = plugin.fromStringCTWPlayer(result.getString("Data"));
+                    try { pd.setRankedElo(result.getInt("RankedElo")); } catch (SQLException ignored) {}
+                    try { pd.setRankedWins(result.getInt("RankedWins")); } catch (SQLException ignored) {}
+                    try { pd.setRankedLosses(result.getInt("RankedLosses")); } catch (SQLException ignored) {}
+                    try { pd.setRankedPlayed(result.getInt("RankedPlayed")); } catch (SQLException ignored) {}
+                    try { pd.setDamageDealt(result.getDouble("DamageDealt")); } catch (SQLException ignored) {}
+                    try { pd.setArrowShots(result.getInt("ArrowShots")); } catch (SQLException ignored) {}
+                    loadPlayerData(p, pd);
                 } else {
                     CTWPlayer ctw = new PlayerCTW();
                     insert.setString(1, uuid);
@@ -442,8 +456,14 @@ public class MySQLDatabase implements IDatabase {
                     insert.setInt(8, 0);
                     insert.setInt(9, 0);
                     insert.setInt(10, 0);
+                    insert.setInt(11, 1000);
+                    insert.setInt(12, 0);
+                    insert.setInt(13, 0);
+                    insert.setInt(14, 0);
+                    insert.setDouble(15, 0.0);
+                    insert.setInt(16, 0);
                     if (enabled) {
-                        insert.setString(11, p.getName());
+                        insert.setString(17, p.getName());
                         insert.execute();
                     } else {
                         insert.executeUpdate();
@@ -478,7 +498,13 @@ public class MySQLDatabase implements IDatabase {
                 save.setInt(6, ipd.getDefenses());
                 save.setInt(7, ipd.getDeaths());
                 save.setInt(8, ipd.getPlayed());
-                save.setString(9, uuid.toString());
+                save.setInt(9, ipd.getRankedElo());
+                save.setInt(10, ipd.getRankedWins());
+                save.setInt(11, ipd.getRankedLosses());
+                save.setInt(12, ipd.getRankedPlayed());
+                save.setDouble(13, ipd.getDamageDealt());
+                save.setInt(14, ipd.getArrowShots());
+                save.setString(15, uuid.toString());
                 save.execute();
                 close(connection, save, null);
             } catch (SQLException ignored) {
@@ -496,7 +522,13 @@ public class MySQLDatabase implements IDatabase {
                     save.setInt(6, ipd.getDefenses());
                     save.setInt(7, ipd.getDeaths());
                     save.setInt(8, ipd.getPlayed());
-                    save.setString(9, uuid.toString());
+                    save.setInt(9, ipd.getRankedElo());
+                    save.setInt(10, ipd.getRankedWins());
+                    save.setInt(11, ipd.getRankedLosses());
+                    save.setInt(12, ipd.getRankedPlayed());
+                save.setDouble(13, ipd.getDamageDealt());
+                save.setInt(14, ipd.getArrowShots());
+                save.setString(15, uuid.toString());
                     save.execute();
                     close(connection, save, null);
                 } catch (SQLException ignored) {
@@ -522,7 +554,13 @@ public class MySQLDatabase implements IDatabase {
                 save.setInt(6, ipd.getDefenses());
                 save.setInt(7, ipd.getDeaths());
                 save.setInt(8, ipd.getPlayed());
-                save.setString(9, uuid.toString());
+                save.setInt(9, ipd.getRankedElo());
+                save.setInt(10, ipd.getRankedWins());
+                save.setInt(11, ipd.getRankedLosses());
+                save.setInt(12, ipd.getRankedPlayed());
+                save.setDouble(13, ipd.getDamageDealt());
+                save.setInt(14, ipd.getArrowShots());
+                save.setString(15, uuid.toString());
                 save.execute();
                 close(connection, save, null);
             } catch (SQLException ignored) {
@@ -540,7 +578,13 @@ public class MySQLDatabase implements IDatabase {
                     save.setInt(6, ipd.getDefenses());
                     save.setInt(7, ipd.getDeaths());
                     save.setInt(8, ipd.getPlayed());
-                    save.setString(9, uuid.toString());
+                    save.setInt(9, ipd.getRankedElo());
+                    save.setInt(10, ipd.getRankedWins());
+                    save.setInt(11, ipd.getRankedLosses());
+                    save.setInt(12, ipd.getRankedPlayed());
+                save.setDouble(13, ipd.getDamageDealt());
+                save.setInt(14, ipd.getArrowShots());
+                save.setString(15, uuid.toString());
                     save.execute();
                     close(connection, save, null);
                 } catch (SQLException ignored) {
@@ -606,6 +650,10 @@ public class MySQLDatabase implements IDatabase {
         now.setTrails(pd.getTrails());
         now.setWindances(pd.getWindances());
         now.setWineffects(pd.getWineffects());
+        now.setRankedElo(pd.getRankedElo());
+        now.setRankedWins(pd.getRankedWins());
+        now.setRankedLosses(pd.getRankedLosses());
+        now.setRankedPlayed(pd.getRankedPlayed());
         players.put(p, now);
 
     }
@@ -622,6 +670,14 @@ public class MySQLDatabase implements IDatabase {
             st.executeUpdate(CREATE_MULTIPLIER);
             st.executeUpdate(CREATE_MATCH_DB);
             st.executeUpdate(CREATE_MATCH_STATS_DB);
+            st.executeUpdate(CREATE_DISCORD_LINKS);
+            try { st.executeUpdate("ALTER TABLE UltraCTW_MATCHES ADD COLUMN Season VARCHAR(16) DEFAULT 'S1'"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedElo INT DEFAULT 1000"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedWins INT DEFAULT 0"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedLosses INT DEFAULT 0"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedPlayed INT DEFAULT 0"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN DamageDealt DOUBLE DEFAULT 0"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN ArrowShots INT DEFAULT 0"); } catch (SQLException ignored) {}
             plugin.sendLogMessage("§eThe §aUltraCTW_PD§e table has been created.");
             plugin.sendLogMessage("§eThe §aMultipliers§e table has been created.");
             plugin.sendLogMessage("§eThe §aUltraCTW_MATCH§e table has been created.");
@@ -658,6 +714,61 @@ public class MySQLDatabase implements IDatabase {
     @Override
     public CTWPlayer getCTWPlayer(Player p) {
         return players.get(p.getUniqueId());
+    }
+
+    @Override
+    public String getDiscordLink(UUID uuid) {
+        try {
+            Connection connection = getConnection();
+            PreparedStatement ps = connection.prepareStatement("SELECT DiscordID FROM UltraCTW_DiscordLinks WHERE UUID=?");
+            ps.setString(1, uuid.toString());
+            ResultSet rs = ps.executeQuery();
+            String id = null;
+            if (rs.next()) id = rs.getString("DiscordID");
+            close(connection, ps, rs);
+            return id;
+        } catch (SQLException ignored) {
+        }
+        return null;
+    }
+
+    @Override
+    public UUID getUUIDByDiscordLink(String discordId) {
+        try {
+            Connection connection = getConnection();
+            PreparedStatement ps = connection.prepareStatement("SELECT UUID FROM UltraCTW_DiscordLinks WHERE DiscordID=?");
+            ps.setString(1, discordId);
+            ResultSet rs = ps.executeQuery();
+            UUID uuid = null;
+            if (rs.next()) {
+                try { uuid = UUID.fromString(rs.getString("UUID")); } catch (Exception ignored) {}
+            }
+            close(connection, ps, rs);
+            return uuid;
+        } catch (SQLException ignored) {
+        }
+        return null;
+    }
+
+    @Override
+    public void setDiscordLink(UUID uuid, String discordId) {
+        try {
+            Connection connection = getConnection();
+            PreparedStatement up = connection.prepareStatement("UPDATE UltraCTW_DiscordLinks SET DiscordID=? WHERE UUID=?");
+            up.setString(1, discordId);
+            up.setString(2, uuid.toString());
+            int changed = up.executeUpdate();
+            close(null, up, null);
+            if (changed == 0) {
+                PreparedStatement ins = connection.prepareStatement("INSERT INTO UltraCTW_DiscordLinks (UUID, DiscordID) VALUES (?, ?)");
+                ins.setString(1, uuid.toString());
+                ins.setString(2, discordId);
+                ins.executeUpdate();
+                close(null, ins, null);
+            }
+            close(connection, null, null);
+        } catch (SQLException ignored) {
+        }
     }
 
 }

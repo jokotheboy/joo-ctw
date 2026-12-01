@@ -33,6 +33,10 @@ public class JoinCMD implements CommandExecutor {
            boolean scrimEnabled = scrimConfig.getBoolean("enabled");
             if(game != null){
                 if(game.getTeamPlayer(p) == null){
+                    if (plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled()) {
+                        p.sendMessage(plugin.getLang().get(p, "ranked.teamJoinBlocked"));
+                        return true;
+                    }
                     if (!scrimEnabled){ // Verifica correctamente si está activado
                     plugin.getGem().createTeamsMenu(p, game);
                     }else{

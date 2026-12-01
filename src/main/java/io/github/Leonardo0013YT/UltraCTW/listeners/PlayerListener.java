@@ -783,6 +783,8 @@ public class PlayerListener implements Listener {
             return true;
         }
         double damage = e.getFinalDamage();
+        CTWPlayer cd = plugin.getDb().getCTWPlayer(d);
+        if (cd != null) cd.addDamageDealt(damage);
         plugin.getTgm().setTag(d, p, damage);
         return false;
     }
@@ -950,6 +952,9 @@ public class PlayerListener implements Listener {
             CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
             if (ctw == null) return;
             ctw.setShots(ctw.getShots() + 1);
+            if (e.getEntity() instanceof org.bukkit.entity.Arrow) {
+                ctw.addArrowShots(1);
+            }
             Projectile proj = e.getEntity();
             Trail trail = plugin.getTlm().getTrails().get(ctw.getTrail());
             if (trail == null) {
@@ -994,6 +999,10 @@ public class PlayerListener implements Listener {
         }
 
         if (item.equals(plugin.getIm().getTeams())) {
+            if (plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled()) {
+                p.sendMessage(plugin.getLang().get(p, "ranked.teamJoinBlocked"));
+                return;
+            }
             Game game = plugin.getGm().getGameByPlayer(p);
             GameFlag gamef = plugin.getGm().getGameFlagByPlayer(p);
             if (game != null) {

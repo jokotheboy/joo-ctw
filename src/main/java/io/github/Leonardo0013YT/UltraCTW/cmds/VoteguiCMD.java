@@ -45,79 +45,49 @@ public class VoteguiCMD implements CommandExecutor {
     public void openMapListInventory(Player player) {
         File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
         FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
-        boolean scrimEnabled = scrimConfig.getBoolean("tourney-enabled");
+        boolean tourneyEnabled = scrimConfig.getBoolean("tourney-enabled");
+        boolean rankedEnabled = plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled();
 
         HashMap<String, Integer> gameNames = plugin.getGm().getGameNames();
 
-        // Load current votes
         File file = new File(plugin.getDataFolder(), "votes.yml");
         FileConfiguration config = YamlConfiguration.loadConfiguration(file);
 
         int size = ((gameNames.size() / 9) + 1) * 9;
         Inventory inv = Bukkit.createInventory(null, size, "Vote Map");
 
-        String topMap = getMostVotedMap(); // Get the most voted map
+        String topMap = getMostVotedMap(rankedEnabled);
 
-        if(scrimEnabled){
-            for (String mapName : gameNames.keySet()) {
-                if(arenas.getConfig().getBoolean("arenas."+mapName+".tmode")){
-                int votes = config.getInt("votos." + mapName, 0);
-
-                // Determine wool color
-                short woolColor = (votes > 0) ? (short) 5 : (short) 0; // Green if has votes, red if no votes
-
-                // Create the item (wool)
-                ItemStack item = new ItemStack(Material.WOOL, 1, woolColor);
-                ItemMeta meta = item.getItemMeta();
-                meta.setDisplayName(ChatColor.GREEN + mapName);
-
-                // Add lore with number of votes
-                List<String> lore = new ArrayList<>();
-                lore.add(ChatColor.YELLOW + "Votes: " + ChatColor.AQUA + votes);
-
-                // If it's the top voted map, add enchantment
-                if (mapName.equals(topMap)) {
-                    meta.addEnchant(Enchantment.DURABILITY, 1, true); // Durability enchantment (1)
-                    lore.add(ChatColor.LIGHT_PURPLE + "Top Voted Map!");
-                }
-
-                meta.setLore(lore);
-                item.setItemMeta(meta);
-                inv.addItem(item);
-                }
-            }
-        }else{
         for (String mapName : gameNames.keySet()) {
+            if (rankedEnabled) {
+                if (!arenas.getConfig().getBoolean("arenas." + mapName + ".ranked-mode")) continue;
+            } else if (tourneyEnabled) {
+                if (!arenas.getConfig().getBoolean("arenas." + mapName + ".tmode")) continue;
+            }
             int votes = config.getInt("votos." + mapName, 0);
-
-            // Determine wool color
-            short woolColor = (votes > 0) ? (short) 5 : (short) 0; // Green if has votes, red if no votes
-
-            // Create the item (wool)
+            short woolColor = (votes > 0) ? (short) 5 : (short) 0;
             ItemStack item = new ItemStack(Material.WOOL, 1, woolColor);
             ItemMeta meta = item.getItemMeta();
             meta.setDisplayName(ChatColor.GREEN + mapName);
-
-            // Add lore with number of votes
             List<String> lore = new ArrayList<>();
             lore.add(ChatColor.YELLOW + "Votes: " + ChatColor.AQUA + votes);
-
-            // If it's the top voted map, add enchantment
             if (mapName.equals(topMap)) {
-                meta.addEnchant(Enchantment.DURABILITY, 1, true); // Durability enchantment (1)
+                meta.addEnchant(Enchantment.DURABILITY, 1, true);
                 lore.add(ChatColor.LIGHT_PURPLE + "Top Voted Map!");
             }
-
             meta.setLore(lore);
             item.setItemMeta(meta);
             inv.addItem(item);
         }
-    }
         player.openInventory(inv);
         player.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.plName + "&a Map voting inventory opened"));
     }
 
     public String getMostVotedMap() {
+        return getMostVotedMap(false);
+    }
+
+    public String getMostVotedMap(boolean rankedOnly) {
         File file = new File(plugin.getDataFolder(), "votes.yml");
         FileConfiguration config = YamlConfiguration.loadConfiguration(file);
 
@@ -127,6 +97,7 @@ public class VoteguiCMD implements CommandExecutor {
         int maxVotes = -1;
 
         for (String map : config.getConfigurationSection("votos").getKeys(false)) {
+            if (rankedOnly && !arenas.getConfig().getBoolean("arenas." + map + ".ranked-mode")) continue;
             int votes = config.getInt("votos." + map);
             if (votes > maxVotes) {
                 maxVotes = votes;

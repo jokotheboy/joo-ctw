@@ -81,6 +81,8 @@ public class UltraCTW extends JavaPlugin {
     private FlagMenu fgm;
     private ChestController cc;
     private TiendaManager tiendaManager;
+    private RankedManager rankedManager;
+    private DiscordManager discordManager;
     public static UltraCTW get() {
         return instance;
     }
@@ -91,6 +93,8 @@ public class UltraCTW extends JavaPlugin {
         saveDefaultConfig(); // Copia config.yml si no existe
         File tiendaFile = new File(getDataFolder(), "tienda.yml");
         if (!tiendaFile.exists()) saveResource("tienda.yml", false);
+        File rankedFile = new File(getDataFolder(), "ranked.yml");
+        if (!rankedFile.exists()) saveResource("ranked.yml", false);
 
         FileConfiguration tiendaConfig = YamlConfiguration.loadConfiguration(tiendaFile);
         this.tiendaManager = new TiendaManager(tiendaConfig, this);
@@ -182,6 +186,9 @@ public class UltraCTW extends JavaPlugin {
         fm = new FlagManager(this);
         um = new UpgradeManager(this);
         fgm = new FlagMenu(this);
+        discordManager = new DiscordManager(this);
+        rankedManager = new RankedManager(this);
+        discordManager.start();
         new ProtocolLib(this);
         getCommand("ctws").setExecutor(new SetupCMD(this));
         getCommand("coins").setExecutor(new CoinsCMD(this));
@@ -210,6 +217,10 @@ public class UltraCTW extends JavaPlugin {
         getCommand("votemap").setExecutor(new VoteMapCMD(this));
         getCommand("votegui").setExecutor(new VoteguiCMD(this));
         getCommand("settime").setExecutor(new setTimeCMD(this));
+        getCommand("ranked").setExecutor(new RankedCMD(this));
+        getCommand("ready").setExecutor(new ReadyCMD(this));
+        getCommand("unready").setExecutor(new UnreadyCMD(this));
+        getCommand("link").setExecutor(new LinkCMD(this));
         if (cm.isStatsCMD()) {
             getCommand("stats").setExecutor(new StatsCMD(this));
         }
@@ -229,6 +240,7 @@ public class UltraCTW extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new VoteListener(), this);
         getServer().getPluginManager().registerEvents(new MenuItemsListener()   , this);
         getServer().getPluginManager().registerEvents(new WoolMergeListener()   , this);
+        getServer().getPluginManager().registerEvents(new RankedListener(this), this);
 
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             new Placeholders(this).register();
@@ -265,6 +277,9 @@ public class UltraCTW extends JavaPlugin {
     @Override
     public void onDisable() {
         stop = true;
+        if (discordManager != null) {
+            discordManager.shutdown();
+        }
         if (db != null) {
             for (Player on : Bukkit.getOnlinePlayers()) {
                 if (gm.isPlayerInGame(on)) {

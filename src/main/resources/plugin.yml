@@ -70,3 +70,11 @@ commands:
     description: Abrir menU de modos
   buykit:
     description: Comprar un kit específico
+  ranked:
+    description: Comandos del modo ranked
+  ready:
+    description: Marcarse listo en ranked
+  unready:
+    description: Marcarse no listo en ranked
+  link:
+    description: Generar código para vincular Discord

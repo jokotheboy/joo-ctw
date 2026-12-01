@@ -203,6 +203,9 @@ public class GameNoState implements Game {
     @Override
     public void checkStart() {
         if (isState(State.WAITING)) {
+            if (plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled()) {
+                return;
+            }
             if (cached.size() >= min) {
                 setState(State.STARTING);
             }
@@ -556,6 +559,7 @@ public void reset() {
         plugin.getGm().reset(this);
         plugin.getGm().setSelectedGame(null);
         setState(State.FINISH);
+        plugin.getRankedManager().onRankedMatchEnd(this, team);
         GameWin gw = new GameWin(this);
         gw.setTeamWin(team);
         List<String> top = gw.getTop();
@@ -576,13 +580,15 @@ public void reset() {
         Team team1 = teamsList.get(0);
         Team team2 = teamsList.get(1);
 
+        String season = (plugin.getRankedManager() != null) ? plugin.getRankedManager().getSeason() : "S1";
         int matchId = plugin.getDb().createMatch(
                 this.getName(),
                 ChatColor.stripColor(team1.getName()),
                 ChatColor.stripColor(team2.getName()),
                 ChatColor.stripColor(team.getName()),
                 this.getTime(),
-                Utils.getMode()
+                Utils.getMode(),
+                season
         );
         List<MatchStat> stats = new ArrayList<>();
 
@@ -726,12 +732,14 @@ public void reset() {
             @Override
             public void run() {
                 if (plugin.getCm().isBungeeModeEnabled() && plugin.getCm().isBungeeModeKickOnFinish()) {
-                    for (Player on : back) {
+                    for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                         if (on == null || !on.isOnline()) continue;
                         plugin.sendToServer(on, plugin.getCm().getBungeeModeLobbyServer());
                     }
                 } else {
-                    for (Player on : back) {
+                    for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                         if (on == null || !on.isOnline()) continue;
                         plugin.getGm().removePlayerGame(on, false);
                         on.setGameMode(GameMode.SPECTATOR);
@@ -762,7 +770,8 @@ public void reset() {
             public void run() {
 
                 if (seconds == 30 || seconds == 15 || seconds <= 5) {
-                    for (Player on : back) {
+                    for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                         on.sendMessage("§eYou have §a" + seconds + "s §eto vote the next map.");
                         TitleAPI.sendTitle(on,10,40,10,"§a"+seconds,"§eMap Vote Time");
                         on.playSound(on.getLocation(), Sound.NOTE_PLING, 1.0f, 1.5f);
@@ -775,7 +784,8 @@ public void reset() {
 // Mostrar top 3 de mapas votados
                     LinkedHashMap<String, Integer> topVoted = getTopVotedMaps(3);
                     if (!topVoted.isEmpty()) {
-                        for (Player on : back) {
+                        for (Player on : new ArrayList<>(back)) {
+                            if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                             on.sendMessage("§6§lTop 3 voted maps:");
                             int position = 1;
                             for (Map.Entry<String, Integer> entry : topVoted.entrySet()) {
@@ -789,14 +799,16 @@ public void reset() {
                     String mostVoted = topVoted.entrySet().stream().findFirst().map(Map.Entry::getKey).orElse(null);
 
                     if (mostVoted != null) {
-                        for (Player on : back) {
+                        for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                             on.sendMessage("§a¡Next map: §e" + mostVoted + "§a!");
                         }
                         plugin.getGm().setSelectedGame(plugin.getGm().getGameByName(mostVoted));
                     } else {
                         Game selectedGame = new ArrayList<>(plugin.getGm().getGames().values()).get(ThreadLocalRandom.current().nextInt(0, plugin.getGm().getGames().values().size()));
                         plugin.getGm().setSelectedGame(selectedGame);
-                        for (Player on : back) {
+                        for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                             on.sendMessage("§cThere are no votes, next map will be random.");
                             on.sendMessage("§a¡Next map: §e" + selectedGame.getName()+ "§a!");
                         }
@@ -809,9 +821,9 @@ public void reset() {
                     clearVoters();
                     // 🕒 Esperar 5 segundos antes de mover a los jugadores
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                        if (plugin.getCm().isAutoJoinFinish()) {
-                            for (Player on : back) {
-                                if (on == null || !on.isOnline()) continue;
+                        if (plugin.getCm().isAutoJoinFinish() && !(plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled())) {
+                            for (Player on : new ArrayList<>(back)) {
+                                if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                                 Game g = plugin.getGm().getSelectedGame();
                                 plugin.getGm().addPlayerGame(on, g.getId());
                                 on.setGameMode(GameMode.SPECTATOR);
@@ -834,6 +846,11 @@ public void reset() {
 
         stopCountdown();
         plugin.getDb().insertMatchStatsBatch(stats);
+        for (Player p : cached) {
+            if (p != null) {
+                plugin.getDb().savePlayer(p.getUniqueId(), false);
+            }
+        }
         playersConfig.set("jugadores", null);
         saveFile(playersConfig, playersFile, "§aTodos los jugadores han sido eliminados de players.yml.");
     }
@@ -964,6 +981,7 @@ public void reset() {
         if (plugin.isStop()) return;
         plugin.getGm().reset(this);
         setState(State.FINISH);
+        plugin.getRankedManager().onRankedMatchEnd(this, team);
         GameWin gw = new GameWin(this);
         gw.setTeamWin(team);
         /*
@@ -1005,12 +1023,14 @@ public void reset() {
             @Override
             public void run() {
                 if (plugin.getCm().isBungeeModeEnabled() && plugin.getCm().isBungeeModeKickOnFinish()) {
-                    for (Player on : back) {
+                    for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                         if (on == null || !on.isOnline()) continue;
                         plugin.sendToServer(on, plugin.getCm().getBungeeModeLobbyServer());
                     }
                 } else {
-                    for (Player on : back) {
+                    for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                         if (on == null || !on.isOnline()) continue;
                         //XDXDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD NO MANDAR A LOBBY
                         plugin.getGm().removePlayerGame(on, false);
@@ -1028,7 +1048,8 @@ public void reset() {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Player on : back) {
+                    for (Player on : new ArrayList<>(back)) {
+                        if (on == null || !on.isOnline() || !plugin.getGm().isPlayerInGame(on)) continue;
                         if (on == null || !on.isOnline()) continue;
                         Game g = plugin.getGm().getSelectedGame();
                         plugin.getGm().addPlayerGame(on, game);
@@ -1237,7 +1258,7 @@ public void reset() {
         File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
         FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
         boolean scrimEnabled = scrimConfig.getBoolean("enabled");
-        if(!scrimEnabled){
+        if(!scrimEnabled && !(plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled())){
             if(plugin.getGm().getGameByPlayer(p).getState() == State.WAITING){
                 plugin.getGm().getGameByPlayer(p).setState(State.STARTING);
             }

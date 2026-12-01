@@ -1,0 +1,184 @@
+package io.github.Leonardo0013YT.UltraCTW.cmds;
+
+import io.github.Leonardo0013YT.UltraCTW.UltraCTW;
+import io.github.Leonardo0013YT.UltraCTW.managers.RankedManager;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+
+public class RankedCMD implements CommandExecutor {
+
+    private final UltraCTW plugin;
+
+    public RankedCMD(UltraCTW plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (!(sender instanceof Player)) {
+            sender.sendMessage("This command can only be used by players.");
+            return true;
+        }
+        Player p = (Player) sender;
+        RankedManager rm = plugin.getRankedManager();
+        if (args.length == 0) {
+            sendHelp(p);
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "join":
+            case "queue":
+                rm.joinQueue(p);
+                break;
+            case "leave":
+                rm.leaveQueue(p);
+                break;
+            case "vote":
+                if (args.length < 2) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.usageVote"));
+                    return true;
+                }
+                rm.voteCaptain(p, args[1]);
+                break;
+            case "pick":
+                if (args.length < 2) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.usagePick"));
+                    return true;
+                }
+                rm.handlePick(p, args[1]);
+                break;
+            case "enable":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                rm.setEnabled(true);
+                p.sendMessage(plugin.getLang().get(p, "ranked.enabled"));
+                break;
+            case "disable":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                rm.setEnabled(false);
+                p.sendMessage(plugin.getLang().get(p, "ranked.disabledSet"));
+                break;
+            case "status":
+                p.sendMessage(plugin.getLang().get(p, "ranked.status")
+                        .replace("<phase>", rm.getPhase().name())
+                        .replace("<current>", String.valueOf(rm.getQueue().size()))
+                        .replace("<max>", String.valueOf(rm.getRequiredPlayers())));
+                break;
+            case "setpicklobby":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                {
+                    org.bukkit.configuration.file.FileConfiguration cfg = rm.getConfig();
+                    cfg.set("pickLobby.enabled", true);
+                    cfg.set("pickLobby.spawn", io.github.Leonardo0013YT.UltraCTW.utils.Utils.getLocationString(p.getLocation()));
+                    rm.saveConfig(cfg);
+                    p.sendMessage(plugin.getLang().get(p, "ranked.setPickLobby"));
+                }
+                break;
+            case "addbox":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                {
+                    org.bukkit.configuration.file.FileConfiguration cfg = rm.getConfig();
+                    java.util.List<String> boxes = cfg.getStringList("pickLobby.boxes");
+                    boxes.add(io.github.Leonardo0013YT.UltraCTW.utils.Utils.getLocationString(p.getLocation()));
+                    cfg.set("pickLobby.boxes", boxes);
+                    cfg.set("pickLobby.enabled", true);
+                    rm.saveConfig(cfg);
+                    p.sendMessage(plugin.getLang().get(p, "ranked.addPickBox").replace("<count>", String.valueOf(boxes.size())));
+                }
+                break;
+            case "clearboxes":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                {
+                    org.bukkit.configuration.file.FileConfiguration cfg = rm.getConfig();
+                    cfg.set("pickLobby.boxes", new java.util.ArrayList<String>());
+                    rm.saveConfig(cfg);
+                    p.sendMessage(plugin.getLang().get(p, "ranked.clearPickBoxes"));
+                }
+                break;
+            case "setteamsize":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                if (args.length < 2) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.usageSetTeamSize"));
+                    return true;
+                }
+                try {
+                    int size = Integer.parseInt(args[1]);
+                    if (size < 1) {
+                        p.sendMessage(plugin.getLang().get(p, "ranked.usageSetTeamSize"));
+                        return true;
+                    }
+                    org.bukkit.configuration.file.FileConfiguration cfg = rm.getConfig();
+                    cfg.set("teamSize", size);
+                    rm.saveConfig(cfg);
+                    p.sendMessage(plugin.getLang().get(p, "ranked.setTeamSize").replace("<size>", String.valueOf(size)));
+                } catch (NumberFormatException ex) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.usageSetTeamSize"));
+                }
+                break;
+            case "season":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                if (args.length >= 2) {
+                    String season = args[1].toUpperCase();
+                    rm.setSeason(season);
+                    p.sendMessage(plugin.getLang().get(p, "ranked.seasonSet").replace("<season>", season));
+                    return true;
+                }
+                openSeasonMenu(p, rm);
+                break;
+            case "menu":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                openSeasonMenu(p, rm);
+                break;
+            default:
+                sendHelp(p);
+                break;
+        }
+        return true;
+    }
+
+    private void sendHelp(Player p) {
+        p.sendMessage(plugin.getLang().get(p, "ranked.help"));
+    }
+
+    private void openSeasonMenu(Player p, RankedManager rm) {
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 27, "Ranked Season");
+        String current = rm.getSeason();
+        for (int i = 1; i <= 10; i++) {
+            String s = "S" + i;
+            org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+            org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+            meta.setDisplayName((s.equalsIgnoreCase(current) ? org.bukkit.ChatColor.GREEN : org.bukkit.ChatColor.YELLOW) + s);
+            java.util.List<String> lore = new java.util.ArrayList<>();
+            lore.add(s.equalsIgnoreCase(current) ? org.bukkit.ChatColor.GREEN + "Temporada actual" : org.bukkit.ChatColor.GRAY + "Click para seleccionar");
+            meta.setLore(lore);
+            it.setItemMeta(meta);
+            inv.addItem(it);
+        }
+        p.openInventory(inv);
+    }
+}

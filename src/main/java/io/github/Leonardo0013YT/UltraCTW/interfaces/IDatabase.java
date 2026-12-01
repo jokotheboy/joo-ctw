@@ -25,7 +25,7 @@ public interface IDatabase {
 
     void createPlayer(UUID uuid, String name, CTWPlayer ctw);
     void insertMatchStatsBatch(List<MatchStat> stats);
-    int createMatch(String map, String team1, String team2, String winner, long duration, String mode);
+    int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season);
     void loadPlayer(Player p);
 
     void savePlayer(UUID uuid, boolean sync);
@@ -37,4 +37,8 @@ public interface IDatabase {
     HashMap<UUID, CTWPlayer> getPlayers();
 
     CTWPlayer getCTWPlayer(Player p);
+
+    String getDiscordLink(UUID uuid);
+    UUID getUUIDByDiscordLink(String discordId);
+    void setDiscordLink(UUID uuid, String discordId);
 }

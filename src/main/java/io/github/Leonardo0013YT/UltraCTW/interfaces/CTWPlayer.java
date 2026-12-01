@@ -200,4 +200,23 @@ public interface CTWPlayer {
 
     void setDefenses(int i);
     int getDefenses();
+
+    int getRankedElo();
+    void setRankedElo(int rankedElo);
+    int getRankedWins();
+    void setRankedWins(int rankedWins);
+    void addRankedWins(int amount);
+    int getRankedLosses();
+    void setRankedLosses(int rankedLosses);
+    void addRankedLosses(int amount);
+    int getRankedPlayed();
+    void setRankedPlayed(int rankedPlayed);
+    void addRankedPlayed(int amount);
+
+    double getDamageDealt();
+    void setDamageDealt(double damageDealt);
+    void addDamageDealt(double damageDealt);
+    int getArrowShots();
+    void setArrowShots(int arrowShots);
+    void addArrowShots(int arrowShots);
 }

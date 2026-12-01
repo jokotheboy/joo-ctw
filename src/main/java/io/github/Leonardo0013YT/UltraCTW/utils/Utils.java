@@ -46,6 +46,12 @@ public class Utils {
         return scrimConfig.getBoolean("enabled");
     }
 
+    public static boolean isRankedEnabled(){
+        File rankedFile = new File(plugin.getDataFolder(), "ranked.yml");
+        FileConfiguration rankedConfig = YamlConfiguration.loadConfiguration(rankedFile);
+        return rankedConfig.getBoolean("enabled");
+    }
+
     public static boolean isSaveStats(){
         File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
         FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
@@ -79,6 +85,9 @@ public class Utils {
 
         if(isTournamentEnable()){
                 mode = "TOURNAMENT";
+        }
+        if(isRankedEnabled()){
+            mode = "RANKED";
         }
         return mode;
     }

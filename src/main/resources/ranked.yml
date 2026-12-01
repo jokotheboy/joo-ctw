@@ -1,0 +1,23 @@
+enabled: false
+teamSize: 5
+season: "S1"
+queue:
+  countdownSeconds: 10
+  minPlayers: 10
+  captainVoteSeconds: 20
+  pickSeconds: 20
+  preparationSeconds: 60
+pickLobby:
+  enabled: false
+  spawn: null
+  boxes: []
+discord:
+  enabled: false
+  botToken: "PUT_YOUR_BOT_TOKEN_HERE"
+  guildId: "GUILD_ID"
+  queueChannelId: "QUEUE_VOICE_CHANNEL_ID"
+  waitingRoomChannelId: "WAITING_ROOM_VOICE_CHANNEL_ID"
+  announcementsChannelId: "TEXT_CHANNEL_ID"
+  playerLinks: {}
+stats:
+  saveAsRanked: true

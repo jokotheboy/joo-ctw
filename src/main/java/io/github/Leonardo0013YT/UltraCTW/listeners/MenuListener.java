@@ -55,6 +55,32 @@ public class MenuListener implements Listener {
             return;
         }
         Player p = (Player) e.getWhoClicked();
+        if (plugin.getRankedManager() != null && e.getView().getTitle().equals(plugin.getRankedManager().getVetoTitle())) {
+            e.setCancelled(true);
+            if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
+            String mapName = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+            plugin.getRankedManager().handleVetoClick(p, mapName);
+            return;
+        }
+        if (plugin.getRankedManager() != null && e.getView().getTitle().equals(plugin.getRankedManager().getPickTitle())) {
+            e.setCancelled(true);
+            if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
+            String target = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+            plugin.getRankedManager().handlePickGuiClick(p, target);
+            return;
+        }
+        if (e.getView().getTitle().equals("Ranked Season")) {
+            e.setCancelled(true);
+            if (!p.hasPermission("ctw.admin")) return;
+            if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
+            String season = ChatColor.stripColor(item.getItemMeta().getDisplayName()).trim().toUpperCase();
+            if (plugin.getRankedManager() != null) {
+                plugin.getRankedManager().setSeason(season);
+                p.sendMessage(plugin.getLang().get(p, "ranked.seasonSet").replace("<season>", season));
+            }
+            p.closeInventory();
+            return;
+        }
         if (e.getView().getTitle().equals(plugin.getLang().get("menus.buffItems.title"))) {
             e.setCancelled(true);
             if (e.getCurrentItem() == null || e.getCurrentItem().getType().equals(Material.AIR)) {
@@ -373,6 +399,11 @@ public class MenuListener implements Listener {
             }
             ChatColor c = ChatColor.valueOf(co);
             if (game != null) {
+                if (plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled()) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.teamJoinBlocked"));
+                    p.closeInventory();
+                    return;
+                }
                 Team team = game.getTeams().get(c);
                 Team mayo = Utils.getMajorPlayersTeam(game);
                 if (team.getTeamSize() > mayo.getTeamSize()) {
@@ -382,6 +413,11 @@ public class MenuListener implements Listener {
                 game.addPlayerTeam(p, team);
                 p.sendMessage(plugin.getLang().get("messages.joinTeam").replaceAll("<team>", team.getName()));
             } else {
+                if (plugin.getRankedManager() != null && plugin.getRankedManager().isEnabled()) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.teamJoinBlocked"));
+                    p.closeInventory();
+                    return;
+                }
                 FlagTeam team = gamef.getTeams().get(c);
                 FlagTeam mayo = Utils.getMajorPlayersTeam(gamef);
                 if (team.getTeamSize() > mayo.getTeamSize()) {

@@ -13,6 +13,9 @@ public class PlayerCTW implements CTWPlayer {
     private double coins = 0.0, bounty = 0.0;
     private int woolCaptured = 0, kills = 0, bowKills = 0, bowKillDistance = 0, deaths = 0, defenses = 0, wins = 0, shots = 0, sShots = 0, walked = 0, played = 0, broken = 0, placed = 0, maxBowDistance = 0;
     private int kit = 999999, kitLevel = 1, level = 1, xp = 0, shopKeeper = 0, winDance = 999999, winEffect = 0, killEffect = 999999, taunt = 0, trail = 999999, parting = 999999, killSound = 999999, assists = 0, kill5 = 0, kill25 = 0, kill50 = 0;
+    private int rankedElo = 1000, rankedWins = 0, rankedLosses = 0, rankedPlayed = 0;
+    private double damageDealt = 0.0;
+    private int arrowShots = 0;
 
     @Override
     public int getBowKillDistance() {
@@ -517,6 +520,91 @@ public class PlayerCTW implements CTWPlayer {
     @Override
     public int getDefenses() {
         return defenses;
+    }
+
+    @Override
+    public int getRankedElo() {
+        return rankedElo;
+    }
+
+    @Override
+    public void setRankedElo(int rankedElo) {
+        this.rankedElo = rankedElo;
+    }
+
+    @Override
+    public int getRankedWins() {
+        return rankedWins;
+    }
+
+    @Override
+    public void setRankedWins(int rankedWins) {
+        this.rankedWins = rankedWins;
+    }
+
+    @Override
+    public void addRankedWins(int amount) {
+        this.rankedWins += amount;
+    }
+
+    @Override
+    public int getRankedLosses() {
+        return rankedLosses;
+    }
+
+    @Override
+    public void setRankedLosses(int rankedLosses) {
+        this.rankedLosses = rankedLosses;
+    }
+
+    @Override
+    public void addRankedLosses(int amount) {
+        this.rankedLosses += amount;
+    }
+
+    @Override
+    public int getRankedPlayed() {
+        return rankedPlayed;
+    }
+
+    @Override
+    public void setRankedPlayed(int rankedPlayed) {
+        this.rankedPlayed = rankedPlayed;
+    }
+
+    @Override
+    public void addRankedPlayed(int amount) {
+        this.rankedPlayed += amount;
+    }
+
+    @Override
+    public double getDamageDealt() {
+        return damageDealt;
+    }
+
+    @Override
+    public void setDamageDealt(double damageDealt) {
+        this.damageDealt = damageDealt;
+    }
+
+    @Override
+    public void addDamageDealt(double damageDealt) {
+        this.damageDealt += damageDealt;
+    }
+
+    @Override
+    public int getArrowShots() {
+        return arrowShots;
+    }
+
+    @Override
+    public void setArrowShots(int arrowShots) {
+        this.arrowShots = arrowShots;
+    }
+
+    @Override
+    public void addArrowShots(int arrowShots) {
+        this.arrowShots += arrowShots;
     }
 
 }
