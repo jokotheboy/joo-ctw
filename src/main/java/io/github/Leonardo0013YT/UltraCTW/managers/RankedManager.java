@@ -601,6 +601,10 @@ public class RankedManager {
 
     private void promptPick() {
         if (phase != RankedPhase.PICKING) return;
+        if (allPicked() || getAvailablePickUUIDs().isEmpty()) {
+            finishPicking();
+            return;
+        }
         Player captain = Bukkit.getPlayer(captains.get(pickTurn));
         if (captain == null) {
             autoPick();
@@ -837,7 +841,16 @@ public class RankedManager {
             @Override
             public void run() {
                 if (seconds <= 0) {
-                    for (UUID uuid : toSend) {
+                    java.util.LinkedHashSet<UUID> allToSend = new java.util.LinkedHashSet<>(toSend);
+                    if (game != null) {
+                        for (Player sp : new ArrayList<>(game.getSpectators())) {
+                            if (sp != null) allToSend.add(sp.getUniqueId());
+                        }
+                        for (Player cp : new ArrayList<>(game.getCached())) {
+                            if (cp != null) allToSend.add(cp.getUniqueId());
+                        }
+                    }
+                    for (UUID uuid : allToSend) {
                         Player p = Bukkit.getPlayer(uuid);
                         if (p != null && p.isOnline()) {
                             plugin.getDiscordManager().moveToWaitingRoom(uuid);
@@ -859,8 +872,17 @@ public class RankedManager {
                 broadcast(plugin.getLang().get("ranked.lobbyCountdown").replace("<seconds>", String.valueOf(seconds)));
                 broadcastTitle(ChatColor.GOLD + String.valueOf(seconds), ChatColor.YELLOW + "Volviendo al lobby");
                 broadcastSound("NOTE_STICKS");
-                // also show countdown to spectators who might not be in matchPlayers broadcast targets
-                for (UUID uuid : toSend) {
+                // also show countdown to spectators/cached who might not be in matchPlayers broadcast targets
+                java.util.LinkedHashSet<UUID> countdownTargets = new java.util.LinkedHashSet<>(toSend);
+                if (game != null) {
+                    for (Player sp : new ArrayList<>(game.getSpectators())) {
+                        if (sp != null) countdownTargets.add(sp.getUniqueId());
+                    }
+                    for (Player cp : new ArrayList<>(game.getCached())) {
+                        if (cp != null) countdownTargets.add(cp.getUniqueId());
+                    }
+                }
+                for (UUID uuid : countdownTargets) {
                     Player p = Bukkit.getPlayer(uuid);
                     if (p != null && p.isOnline() && !matchPlayers.contains(uuid)) {
                         sendTitle(p, ChatColor.GOLD + String.valueOf(seconds), ChatColor.YELLOW + "Volviendo al lobby");
