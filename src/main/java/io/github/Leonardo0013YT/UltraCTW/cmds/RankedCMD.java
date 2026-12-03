@@ -148,11 +148,12 @@ public class RankedCMD implements CommandExecutor {
                 openSeasonMenu(p, rm);
                 break;
             case "menu":
+            case "admin":
                 if (!p.hasPermission("ctw.admin")) {
                     p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
                     return true;
                 }
-                openSeasonMenu(p, rm);
+                openAdminMenu(p);
                 break;
             case "settopelo":
             case "setelo":
@@ -193,6 +194,26 @@ public class RankedCMD implements CommandExecutor {
 
     private void sendHelp(Player p) {
         p.sendMessage(plugin.getLang().get(p, "ranked.help"));
+    }
+
+    private void openAdminMenu(Player p) {
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 27, "Ranked Admin");
+        inv.setItem(10, named(org.bukkit.Material.BOOK, "&eHistorial de Partidas", "&7Ver partidas ranked y revertir/deshacer"));
+        inv.setItem(12, named(org.bukkit.Material.REDSTONE_COMPARATOR, "&eConfiguracion Ranked", "&7TeamSize, lobby, pick lobby, boxes"));
+        inv.setItem(14, named(org.bukkit.Material.MAP, "&eArenas Ranked", "&7Activar/desactivar ranked-mode en arenas"));
+        inv.setItem(16, named(org.bukkit.Material.PAPER, "&eTemporada", "&7Cambiar temporada ranked"));
+        p.openInventory(inv);
+    }
+
+    private org.bukkit.inventory.ItemStack named(org.bukkit.Material mat, String name, String lore1) {
+        org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(mat);
+        org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+        meta.setDisplayName(org.bukkit.ChatColor.translateAlternateColorCodes('&', name));
+        java.util.List<String> lore = new java.util.ArrayList<>();
+        lore.add(org.bukkit.ChatColor.translateAlternateColorCodes('&', lore1));
+        meta.setLore(lore);
+        it.setItemMeta(meta);
+        return it;
     }
 
     private void openSeasonMenu(Player p, RankedManager rm) {

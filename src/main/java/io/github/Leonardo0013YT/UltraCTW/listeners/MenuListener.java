@@ -1,6 +1,7 @@
 package io.github.Leonardo0013YT.UltraCTW.listeners;
 
 import io.github.Leonardo0013YT.UltraCTW.UltraCTW;
+import io.github.Leonardo0013YT.UltraCTW.managers.RankedManager;
 import io.github.Leonardo0013YT.UltraCTW.cosmetics.killeffects.UltraKillEffect;
 import io.github.Leonardo0013YT.UltraCTW.cosmetics.killsounds.KillSound;
 import io.github.Leonardo0013YT.UltraCTW.cosmetics.kits.Kit;
@@ -79,6 +80,61 @@ public class MenuListener implements Listener {
                 p.sendMessage(plugin.getLang().get(p, "ranked.seasonSet").replace("<season>", season));
             }
             p.closeInventory();
+            return;
+        }
+        if (e.getView().getTitle().equals("Ranked Admin")) {
+            e.setCancelled(true);
+            if (!p.hasPermission("ctw.admin")) return;
+            String dn = item.hasItemMeta() && item.getItemMeta().hasDisplayName() ? ChatColor.stripColor(item.getItemMeta().getDisplayName()) : "";
+            if (dn.equalsIgnoreCase("Historial de Partidas")) { openRankedHistory(p); return; }
+            if (dn.equalsIgnoreCase("Configuracion Ranked")) { openRankedSettings(p); return; }
+            if (dn.equalsIgnoreCase("Arenas Ranked")) { openRankedArenas(p); return; }
+            if (dn.equalsIgnoreCase("Temporada")) { openRankedSeason(p); return; }
+            return;
+        }
+        if (e.getView().getTitle().equals("Ranked History")) {
+            e.setCancelled(true);
+            if (!p.hasPermission("ctw.admin")) return;
+            if (!item.hasItemMeta() || !item.getItemMeta().hasLore()) return;
+            int matchId = -1;
+            for (String l : item.getItemMeta().getLore()) {
+                String s = ChatColor.stripColor(l);
+                if (s.startsWith("ID: ")) { try { matchId = Integer.parseInt(s.substring(4).trim()); } catch (Exception ignored) {} }
+            }
+            if (matchId <= 0) return;
+            boolean reverted = ChatColor.stripColor(item.getItemMeta().getDisplayName()).toLowerCase().contains("revertida");
+            boolean ok;
+            if (reverted) ok = plugin.getDb().unrevertRankedMatch(matchId);
+            else ok = plugin.getDb().revertRankedMatch(matchId);
+            p.sendMessage(ok ? ChatColor.GREEN + "Match #" + matchId + " actualizado." : ChatColor.RED + "No se pudo cambiar el estado del match #" + matchId);
+            openRankedHistory(p);
+            return;
+        }
+        if (e.getView().getTitle().equals("Ranked Settings")) {
+            e.setCancelled(true);
+            if (!p.hasPermission("ctw.admin")) return;
+            String dn = item.hasItemMeta() && item.getItemMeta().hasDisplayName() ? ChatColor.stripColor(item.getItemMeta().getDisplayName()) : "";
+            RankedManager rm = plugin.getRankedManager();
+            if (rm == null) return;
+            org.bukkit.configuration.file.FileConfiguration cfg = rm.getConfig();
+            if (dn.equalsIgnoreCase("TeamSize +1")) { cfg.set("teamSize", rm.getTeamSize() + 1); rm.saveConfig(cfg); openRankedSettings(p); return; }
+            if (dn.equalsIgnoreCase("TeamSize -1")) { cfg.set("teamSize", Math.max(1, rm.getTeamSize() - 1)); rm.saveConfig(cfg); openRankedSettings(p); return; }
+            if (dn.equalsIgnoreCase("Set Ranked Lobby")) { cfg.set("pickLobby.spawn", io.github.Leonardo0013YT.UltraCTW.utils.Utils.getLocationString(p.getLocation())); cfg.set("pickLobby.enabled", true); rm.saveConfig(cfg); p.sendMessage(ChatColor.GREEN+"Ranked lobby seteado."); openRankedSettings(p); return; }
+            if (dn.equalsIgnoreCase("Add Pick Box")) { java.util.List<String> boxes = cfg.getStringList("pickLobby.boxes"); boxes.add(io.github.Leonardo0013YT.UltraCTW.utils.Utils.getLocationString(p.getLocation())); cfg.set("pickLobby.boxes", boxes); cfg.set("pickLobby.enabled", true); rm.saveConfig(cfg); p.sendMessage(ChatColor.GREEN+"Box agregada (#"+boxes.size()+")."); openRankedSettings(p); return; }
+            if (dn.equalsIgnoreCase("Clear Pick Boxes")) { cfg.set("pickLobby.boxes", new java.util.ArrayList<String>()); rm.saveConfig(cfg); p.sendMessage(ChatColor.GREEN+"Boxes limpiadas."); openRankedSettings(p); return; }
+            if (dn.equalsIgnoreCase("Set Top ELO")) { rm.setTopEloLocation(p.getLocation()); p.sendMessage(ChatColor.GREEN+"Top ELO seteado."); p.closeInventory(); return; }
+            return;
+        }
+        if (e.getView().getTitle().equals("Ranked Arenas")) {
+            e.setCancelled(true);
+            if (!p.hasPermission("ctw.admin")) return;
+            if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
+            String arena = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+            io.github.Leonardo0013YT.UltraCTW.config.Settings arenas = new io.github.Leonardo0013YT.UltraCTW.config.Settings(plugin, "arenas", true, true);
+            boolean cur = arenas.getConfig().getBoolean("arenas." + arena + ".ranked-mode");
+            arenas.set("arenas." + arena + ".ranked-mode", !cur);
+            arenas.save();
+            openRankedArenas(p);
             return;
         }
         if (e.getView().getTitle().equals(plugin.getLang().get("menus.buffItems.title"))) {
@@ -943,6 +999,95 @@ public class MenuListener implements Listener {
             }
             plugin.getUim().createWinDanceSelectorMenu(p);
         }
+    }
+
+
+    private void openRankedSeason(Player p) {
+        RankedManager rm = plugin.getRankedManager();
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 27, "Ranked Season");
+        String current = rm != null ? rm.getSeason() : "S1";
+        for (int i = 1; i <= 10; i++) {
+            String s = "S" + i;
+            org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+            org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+            meta.setDisplayName((s.equalsIgnoreCase(current) ? ChatColor.GREEN : ChatColor.YELLOW) + s);
+            java.util.List<String> lore = new java.util.ArrayList<>();
+            lore.add(s.equalsIgnoreCase(current) ? ChatColor.GREEN + "Temporada actual" : ChatColor.GRAY + "Click para seleccionar");
+            meta.setLore(lore);
+            it.setItemMeta(meta);
+            inv.addItem(it);
+        }
+        p.openInventory(inv);
+    }
+
+    private void openRankedHistory(Player p) {
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 54, "Ranked History");
+        java.util.List<String> matches = plugin.getDb().getRecentMatches(45);
+        for (String row : matches) {
+            String[] parts = row.split("\\|", -1);
+            if (parts.length < 9) continue;
+            String id = parts[0], map = parts[1], t1 = parts[2], t2 = parts[3], winner = parts[4], season = parts[5], reverted = parts[6], date = parts[7], mode = parts[8];
+            boolean rev = "true".equalsIgnoreCase(reverted);
+            org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(rev ? org.bukkit.Material.REDSTONE_BLOCK : org.bukkit.Material.EMERALD_BLOCK);
+            org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+            meta.setDisplayName((rev ? ChatColor.RED : ChatColor.GREEN) + "Match #" + id + (rev ? " (Revertida)" : ""));
+            java.util.List<String> lore = new java.util.ArrayList<>();
+            lore.add(ChatColor.GRAY + "ID: " + id);
+            lore.add(ChatColor.YELLOW + "Mapa: " + ChatColor.WHITE + map);
+            lore.add(ChatColor.YELLOW + "Equipos: " + ChatColor.WHITE + t1 + " vs " + t2);
+            lore.add(ChatColor.YELLOW + "Ganador: " + ChatColor.WHITE + winner);
+            lore.add(ChatColor.YELLOW + "Season: " + ChatColor.WHITE + season);
+            lore.add(ChatColor.YELLOW + "Modo: " + ChatColor.WHITE + mode);
+            lore.add(ChatColor.YELLOW + "Fecha: " + ChatColor.WHITE + date);
+            lore.add(rev ? ChatColor.GREEN + "Click para DESHACER revert" : ChatColor.RED + "Click para REVERTIR");
+            meta.setLore(lore);
+            it.setItemMeta(meta);
+            inv.addItem(it);
+        }
+        p.openInventory(inv);
+    }
+
+    private void openRankedSettings(Player p) {
+        RankedManager rm = plugin.getRankedManager();
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 27, "Ranked Settings");
+        int ts = rm != null ? rm.getTeamSize() : 5;
+        inv.setItem(10, settingsItem(org.bukkit.Material.ARROW, "&aTeamSize +1", "&7Actual: &e" + ts));
+        inv.setItem(11, settingsItem(org.bukkit.Material.ARROW, "&cTeamSize -1", "&7Actual: &e" + ts));
+        inv.setItem(13, settingsItem(org.bukkit.Material.BEACON, "&eSet Ranked Lobby", "&7Setea pickLobby.spawn en tu ubicacion"));
+        inv.setItem(14, settingsItem(org.bukkit.Material.CHEST, "&eAdd Pick Box", "&7Agrega box en tu ubicacion"));
+        inv.setItem(15, settingsItem(org.bukkit.Material.TNT, "&cClear Pick Boxes", "&7Elimina todas las boxes"));
+        inv.setItem(16, settingsItem(org.bukkit.Material.ARMOR_STAND, "&eSet Top ELO", "&7Setea top ELO armorstand en tu ubicacion"));
+        p.openInventory(inv);
+    }
+
+    private org.bukkit.inventory.ItemStack settingsItem(org.bukkit.Material mat, String name, String lore1) {
+        org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(mat);
+        org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+        meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
+        java.util.List<String> lore = new java.util.ArrayList<>();
+        lore.add(ChatColor.translateAlternateColorCodes('&', lore1));
+        meta.setLore(lore);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private void openRankedArenas(Player p) {
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 54, "Ranked Arenas");
+        io.github.Leonardo0013YT.UltraCTW.config.Settings arenas = new io.github.Leonardo0013YT.UltraCTW.config.Settings(plugin, "arenas", true, true);
+        for (io.github.Leonardo0013YT.UltraCTW.interfaces.Game g : plugin.getGm().getGames().values()) {
+            String name = g.getName();
+            boolean ranked = arenas.getConfig().getBoolean("arenas." + name + ".ranked-mode");
+            org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(ranked ? org.bukkit.Material.EMERALD : org.bukkit.Material.COAL);
+            org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+            meta.setDisplayName(ChatColor.YELLOW + name);
+            java.util.List<String> lore = new java.util.ArrayList<>();
+            lore.add(ranked ? ChatColor.GREEN + "ranked-mode: true" : ChatColor.RED + "ranked-mode: false");
+            lore.add(ChatColor.GRAY + "Click para alternar");
+            meta.setLore(lore);
+            it.setItemMeta(meta);
+            inv.addItem(it);
+        }
+        p.openInventory(inv);
     }
 
 }

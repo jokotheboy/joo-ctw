@@ -1,0 +1,32 @@
+[INFO] Scanning for projects...
+[WARNING] 
+[WARNING] Some problems were encountered while building the effective model for org.example:UltraCTW:jar:1.0-SNAPSHOT
+[WARNING] 'dependencies.dependency.systemPath' for local:Holograms:jar should not point at files within the project directory, ${project.basedir}/libs/Holograms-2.13.jar will be unresolvable by dependent projects @ line 117, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:HolographicDisplays:jar should not point at files within the project directory, ${project.basedir}/libs/HolographicDisplays.jar will be unresolvable by dependent projects @ line 126, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:MVdWPlaceholderAPI:jar should not point at files within the project directory, ${project.basedir}/libs/MVdWPlaceholderAPI.jar will be unresolvable by dependent projects @ line 135, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:NametagEdit:jar should not point at files within the project directory, ${project.basedir}/libs/NametagEdit.jar will be unresolvable by dependent projects @ line 144, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:PlaceholderAPI:jar should not point at files within the project directory, ${project.basedir}/libs/PlaceholderAPI-2.11.6.jar will be unresolvable by dependent projects @ line 153, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:ProtocolLib:jar should not point at files within the project directory, ${project.basedir}/libs/ProtocolLib.jar will be unresolvable by dependent projects @ line 162, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:TitleAPI:jar should not point at files within the project directory, ${project.basedir}/libs/TitleAPI-1.8.1.jar will be unresolvable by dependent projects @ line 171, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:UltraCTW-LobbyProtect:jar should not point at files within the project directory, ${project.basedir}/libs/UltraCTW-LobbyProtect.jar will be unresolvable by dependent projects @ line 180, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:UltraCTW-WEOld:jar should not point at files within the project directory, ${project.basedir}/libs/UltraCTW-WEOld.jar will be unresolvable by dependent projects @ line 189, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:worldedit-bukkit:jar should not point at files within the project directory, ${project.basedir}/libs/worldedit-bukkit-6.1.jar will be unresolvable by dependent projects @ line 198, column 25
+[WARNING] 'dependencies.dependency.systemPath' for local:znpcs:jar should not point at files within the project directory, ${project.basedir}/libs/znpcs-5.2.jar will be unresolvable by dependent projects @ line 207, column 25
+[WARNING] 'dependencies.dependency.version' for org.projectlombok:lombok:jar is either LATEST or RELEASE (both of them are being deprecated) @ line 234, column 22
+[WARNING] 
+[WARNING] It is highly recommended to fix these problems because they threaten the stability of your build.
+[WARNING] 
+[WARNING] For this reason, future Maven versions might no longer support building such malformed projects.
+[WARNING] 
+[INFO] 
+[INFO] ------------------------< org.example:UltraCTW >------------------------
+[INFO] Building UltraCTW 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ UltraCTW ---
+[INFO] Copying 25 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ UltraCTW ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 238 source files with javac [debug target 8] to target\classes

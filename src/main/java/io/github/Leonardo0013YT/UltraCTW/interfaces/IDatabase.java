@@ -27,6 +27,10 @@ public interface IDatabase {
 
     boolean revertRankedMatch(int matchId);
 
+    boolean unrevertRankedMatch(int matchId);
+
+    java.util.List<String> getRecentMatches(int limit);
+
     java.util.List<String> getTopRankedElo(int limit);
 
     void createPlayer(UUID uuid, String name, CTWPlayer ctw);

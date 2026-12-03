@@ -48,6 +48,7 @@ public class RankedManager {
     private final Map<UUID, Integer> lastMatchEloDelta = new HashMap<>();
     private Location topEloLocation;
     private int topEloTaskId = -1;
+    private final java.util.List<org.bukkit.entity.ArmorStand> topEloStands = new java.util.ArrayList<>();
 
     private RankedPhase phase = RankedPhase.IDLE;
     private BukkitTask countdownTask;
@@ -1631,6 +1632,10 @@ public class RankedManager {
     }
 
     private void removeTopEloHologram() {
+        for (org.bukkit.entity.ArmorStand as : topEloStands) {
+            if (as != null && !as.isDead()) as.remove();
+        }
+        topEloStands.clear();
         if (topEloLocation != null && plugin.getAdm() != null && plugin.getAdm().hasHologram(topEloLocation)) {
             plugin.getAdm().deleteHologram(topEloLocation);
         }
@@ -1638,7 +1643,6 @@ public class RankedManager {
 
     public void refreshTopEloHologram() {
         if (topEloLocation == null || topEloLocation.getWorld() == null) return;
-        if (plugin.getAdm() == null || !plugin.getAdm().hasHologramPlugin()) return;
         removeTopEloHologram();
         java.util.List<String> top = plugin.getDb().getTopRankedElo(10);
         java.util.List<String> lines = new java.util.ArrayList<>();
@@ -1654,10 +1658,19 @@ public class RankedManager {
             lines.add(ChatColor.YELLOW + "#" + i + " " + ChatColor.WHITE + name + " " + ChatColor.GRAY + "- " + ChatColor.AQUA + elo + " " + getRankDisplay(elo));
             i++;
         }
-        if (i == 1) {
-            lines.add(ChatColor.GRAY + "Sin datos");
+        if (i == 1) lines.add(ChatColor.GRAY + "Sin datos");
+        Location base = topEloLocation.clone().add(0, (lines.size() - 1) * 0.30, 0);
+        for (int j = 0; j < lines.size(); j++) {
+            Location loc = base.clone().add(0, -(j * 0.30), 0);
+            org.bukkit.entity.ArmorStand as = loc.getWorld().spawn(loc, org.bukkit.entity.ArmorStand.class);
+            as.setVisible(false);
+            as.setGravity(false);
+            as.setCustomName(lines.get(j));
+            as.setCustomNameVisible(true);
+            as.setSmall(true);
+            try { as.setMarker(true); } catch (Throwable ignored) {}
+            topEloStands.add(as);
         }
-        plugin.getAdm().createHologram(topEloLocation.clone(), lines);
     }
 
 }

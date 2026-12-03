@@ -440,6 +440,108 @@ public class MySQLDatabase implements IDatabase {
     }
 
     @Override
+    public java.util.List<String> getRecentMatches(int limit) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        Connection connection = null;
+        PreparedStatement ps = null;
+        ResultSet rs = null;
+        try {
+            connection = getConnection();
+            ps = connection.prepareStatement("SELECT ID, Map, Team1, Team2, Winner, Season, Reverted, EndDate, Mode FROM UltraCTW_MATCHES ORDER BY ID DESC LIMIT ?");
+            ps.setInt(1, Math.max(1, limit));
+            rs = ps.executeQuery();
+            while (rs.next()) {
+                int id = rs.getInt("ID");
+                String map = rs.getString("Map");
+                String t1 = rs.getString("Team1");
+                String t2 = rs.getString("Team2");
+                String winner = rs.getString("Winner");
+                String season = rs.getString("Season");
+                boolean reverted = false;
+                try { reverted = rs.getBoolean("Reverted"); } catch (SQLException ignored) {}
+                String endDate = String.valueOf(rs.getTimestamp("EndDate"));
+                String mode = rs.getString("Mode");
+                out.add(id + "|" + map + "|" + t1 + "|" + t2 + "|" + winner + "|" + season + "|" + reverted + "|" + endDate + "|" + mode);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            close(connection, ps, rs);
+        }
+        return out;
+    }
+
+    @Override
+    public boolean unrevertRankedMatch(int matchId) {
+        Connection connection = null;
+        PreparedStatement psCheck = null;
+        PreparedStatement psStats = null;
+        PreparedStatement psUpdate = null;
+        PreparedStatement psMark = null;
+        ResultSet rs = null;
+        ResultSet rsStats = null;
+        try {
+            connection = getConnection();
+            psCheck = connection.prepareStatement("SELECT Reverted FROM UltraCTW_MATCHES WHERE ID=?");
+            psCheck.setInt(1, matchId);
+            rs = psCheck.executeQuery();
+            if (!rs.next()) return false;
+            boolean reverted = false;
+            try { reverted = rs.getBoolean("Reverted"); } catch (SQLException ignored) {}
+            if (!reverted) return false;
+
+            psStats = connection.prepareStatement("SELECT UUID, EloDelta FROM UltraCTW_MATCH_STATS WHERE MATCH_ID=? AND EloDelta IS NOT NULL");
+            psStats.setInt(1, matchId);
+            rsStats = psStats.executeQuery();
+            boolean any = false;
+            while (rsStats.next()) {
+                any = true;
+                String uuid = rsStats.getString("UUID");
+                int delta = rsStats.getInt("EloDelta");
+                if (uuid == null || delta == 0) continue;
+                if (delta > 0) {
+                    psUpdate = connection.prepareStatement("UPDATE UltraCTW_PD SET RankedElo = RankedElo + ?, RankedWins = RankedWins + 1, RankedPlayed = RankedPlayed + 1 WHERE UUID=?");
+                } else {
+                    psUpdate = connection.prepareStatement("UPDATE UltraCTW_PD SET RankedElo = GREATEST(0, RankedElo + ?), RankedLosses = RankedLosses + 1, RankedPlayed = RankedPlayed + 1 WHERE UUID=?");
+                }
+                psUpdate.setInt(1, delta);
+                psUpdate.setString(2, uuid);
+                psUpdate.executeUpdate();
+                psUpdate.close();
+                psUpdate = null;
+
+                try {
+                    java.util.UUID u = java.util.UUID.fromString(uuid);
+                    io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer ctw = players.get(u);
+                    if (ctw != null) {
+                        ctw.setRankedElo(Math.max(0, ctw.getRankedElo() + delta));
+                        if (delta > 0) {
+                            ctw.setRankedWins(ctw.getRankedWins() + 1);
+                        } else {
+                            ctw.setRankedLosses(ctw.getRankedLosses() + 1);
+                        }
+                        ctw.setRankedPlayed(ctw.getRankedPlayed() + 1);
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (!any) return false;
+
+            psMark = connection.prepareStatement("UPDATE UltraCTW_MATCHES SET Reverted=FALSE WHERE ID=?");
+            psMark.setInt(1, matchId);
+            psMark.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            close(null, psMark, null);
+            close(null, psUpdate, null);
+            close(null, psStats, rsStats);
+            close(connection, psCheck, rs);
+        }
+        return false;
+    }
+
+    @Override
     public boolean revertRankedMatch(int matchId) {
         Connection connection = null;
         PreparedStatement psCheck = null;
