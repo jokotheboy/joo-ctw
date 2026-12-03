@@ -5,6 +5,7 @@ public enum TopType {
     KILLS,
     WINS,
     CAPTURED,
-    BOUNTY
+    BOUNTY,
+    ELO
 
 }

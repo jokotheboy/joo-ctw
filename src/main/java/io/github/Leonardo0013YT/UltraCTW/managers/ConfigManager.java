@@ -18,7 +18,7 @@ public class ConfigManager {
 
     private final UltraCTW plugin;
     private boolean wCMDEnabled, kCMDEnabled, dCMDEnabled, kickOnStarted, statsCMD, autoJoinFinish, mobGriefing, totalBreak, sendLobbyOnQuit, bungeeModeEnabled, bungeeModeAutoJoin, bungeeModeKickOnFinish, instaKillOnVoidFlag, instaKillOnVoidCTW, lobbyScoreboard, hungerFlag, hungerCTW, breakMap, kitLevelsOrder, excluideDefKits, itemLobbyEnabled, placeholdersAPI, redPanelInLocked, holograms, holographicdisplays;
-    private Location mainLobby, topKills, topWins, topCaptured, topBounty;
+    private Location mainLobby, topKills, topWins, topCaptured, topBounty, topElo;
     private short redPanelData;
     private Material back, redPanelMaterial;
     private Sound streak2, streak3, streak4, streak5, upgradeSound, cancelStartSound, wineffectschicken, wineffectsvulcanfire, wineffectvulcanwool, wineffectnotes, killEffectTNT, killEffectSquid;
@@ -79,6 +79,7 @@ public class ConfigManager {
         this.topWins = Utils.getStringLocation(plugin.getConfig().getString("topWins"));
         this.topCaptured = Utils.getStringLocation(plugin.getConfig().getString("topCaptured"));
         this.topBounty = Utils.getStringLocation(plugin.getConfig().getString("topBounty"));
+        this.topElo = Utils.getStringLocation(plugin.getConfig().getString("topElo"));
         this.holograms = plugin.getConfig().getBoolean("addons.holograms");
         this.holographicdisplays = plugin.getConfig().getBoolean("addons.holographicdisplays");
         this.streak2 = XSound.matchXSound(plugin.getConfig().getString("sounds.streak2")).orElse(XSound.UI_BUTTON_CLICK).parseSound();

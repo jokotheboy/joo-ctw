@@ -41,6 +41,7 @@ public class MySQLDatabase implements IDatabase {
                     "Duration BIGINT, " +
                     "Mode VARCHAR(32), " +
                     "Season VARCHAR(16) DEFAULT 'S1', " +
+                    "Reverted BOOLEAN DEFAULT FALSE, " +
                     "EndDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
                     ");";
 
@@ -57,6 +58,7 @@ public class MySQLDatabase implements IDatabase {
                     "Defenses INT, " +
                     "DamageDealt DOUBLE NULL, " +
                     "ArrowShots INT NULL, " +
+                    "EloDelta INT NULL, " +
                     "Winner BOOLEAN" +
                     ");";
 
@@ -185,8 +187,8 @@ public class MySQLDatabase implements IDatabase {
                 Connection connection = getConnection();
 
                 String sql = "INSERT INTO UltraCTW_MATCH_STATS " +
-                        "(MATCH_ID, UUID, Name, Team, Kills, Deaths, Captured, Defenses, DamageDealt, ArrowShots, Winner) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                        "(MATCH_ID, UUID, Name, Team, Kills, Deaths, Captured, Defenses, DamageDealt, ArrowShots, EloDelta, Winner) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
                 PreparedStatement ps = connection.prepareStatement(sql);
 
@@ -213,7 +215,13 @@ public class MySQLDatabase implements IDatabase {
                         ps.setInt(10, s.getArrowShots());
                     }
 
-                    ps.setBoolean(11, s.isWinner());
+                    if (s.getEloDelta() == null) {
+                        ps.setNull(11, java.sql.Types.INTEGER);
+                    } else {
+                        ps.setInt(11, s.getEloDelta());
+                    }
+
+                    ps.setBoolean(12, s.isWinner());
 
                     ps.addBatch();
                 }
@@ -386,6 +394,123 @@ public class MySQLDatabase implements IDatabase {
     }
 
     @Override
+    public void loadTopElo() {
+        Connection connection = null;
+        PreparedStatement select = null;
+        ResultSet result = null;
+        try {
+            connection = getConnection();
+            String TOP = "SELECT UUID, Name, RankedElo FROM UltraCTW_PD ORDER BY RankedElo DESC LIMIT 10;";
+            select = connection.prepareStatement(TOP);
+            result = select.executeQuery();
+            int pos = 1;
+            List<String> tops = new ArrayList<>();
+            while (result.next()) {
+                tops.add(result.getString("UUID") + ":" + result.getString("Name") + ":" + pos + ":" + result.getInt("RankedElo"));
+                pos++;
+            }
+            plugin.getTop().addTop(TopType.ELO, tops);
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            close(connection, select, result);
+        }
+    }
+
+    @Override
+    public java.util.List<String> getTopRankedElo(int limit) {
+        java.util.List<String> tops = new java.util.ArrayList<>();
+        Connection connection = null;
+        PreparedStatement select = null;
+        ResultSet result = null;
+        try {
+            connection = getConnection();
+            select = connection.prepareStatement("SELECT Name, RankedElo FROM UltraCTW_PD ORDER BY RankedElo DESC LIMIT ?");
+            select.setInt(1, Math.max(1, limit));
+            result = select.executeQuery();
+            while (result.next()) {
+                tops.add(result.getString("Name") + ":" + result.getInt("RankedElo"));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            close(connection, select, result);
+        }
+        return tops;
+    }
+
+    @Override
+    public boolean revertRankedMatch(int matchId) {
+        Connection connection = null;
+        PreparedStatement psCheck = null;
+        PreparedStatement psStats = null;
+        PreparedStatement psUpdate = null;
+        PreparedStatement psMark = null;
+        ResultSet rs = null;
+        ResultSet rsStats = null;
+        try {
+            connection = getConnection();
+            psCheck = connection.prepareStatement("SELECT Reverted FROM UltraCTW_MATCHES WHERE ID=?");
+            psCheck.setInt(1, matchId);
+            rs = psCheck.executeQuery();
+            if (!rs.next()) return false;
+            boolean reverted = false;
+            try { reverted = rs.getBoolean("Reverted"); } catch (SQLException ignored) {}
+            if (reverted) return false;
+
+            psStats = connection.prepareStatement("SELECT UUID, EloDelta FROM UltraCTW_MATCH_STATS WHERE MATCH_ID=? AND EloDelta IS NOT NULL");
+            psStats.setInt(1, matchId);
+            rsStats = psStats.executeQuery();
+            boolean any = false;
+            while (rsStats.next()) {
+                any = true;
+                String uuid = rsStats.getString("UUID");
+                int delta = rsStats.getInt("EloDelta");
+                if (uuid == null || delta == 0) continue;
+                if (delta > 0) {
+                    psUpdate = connection.prepareStatement("UPDATE UltraCTW_PD SET RankedElo = GREATEST(0, RankedElo - ?), RankedWins = GREATEST(0, RankedWins - 1), RankedPlayed = GREATEST(0, RankedPlayed - 1) WHERE UUID=?");
+                } else {
+                    psUpdate = connection.prepareStatement("UPDATE UltraCTW_PD SET RankedElo = GREATEST(0, RankedElo - ?), RankedLosses = GREATEST(0, RankedLosses - 1), RankedPlayed = GREATEST(0, RankedPlayed - 1) WHERE UUID=?");
+                }
+                psUpdate.setInt(1, delta);
+                psUpdate.setString(2, uuid);
+                psUpdate.executeUpdate();
+                psUpdate.close();
+                psUpdate = null;
+
+                // update in-memory player if online
+                try {
+                    java.util.UUID u = java.util.UUID.fromString(uuid);
+                    io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer ctw = players.get(u);
+                    if (ctw != null) {
+                        ctw.setRankedElo(Math.max(0, ctw.getRankedElo() - delta));
+                        if (delta > 0) {
+                            ctw.setRankedWins(Math.max(0, ctw.getRankedWins() - 1));
+                        } else {
+                            ctw.setRankedLosses(Math.max(0, ctw.getRankedLosses() - 1));
+                        }
+                        ctw.setRankedPlayed(Math.max(0, ctw.getRankedPlayed() - 1));
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (!any) return false;
+
+            psMark = connection.prepareStatement("UPDATE UltraCTW_MATCHES SET Reverted=TRUE WHERE ID=?");
+            psMark.setInt(1, matchId);
+            psMark.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            close(null, psMark, null);
+            close(null, psUpdate, null);
+            close(null, psStats, rsStats);
+            close(connection, psCheck, rs);
+        }
+        return false;
+    }
+
+    @Override
     public void createPlayer(UUID uuid, String name, CTWPlayer ctw) {
         try {
             Connection connection = getConnection();
@@ -479,13 +604,8 @@ public class MySQLDatabase implements IDatabase {
 
     @Override
     public void savePlayer(UUID uuid, boolean sync) {
-        File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
-        FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
-        boolean scrimEnabled = scrimConfig.getBoolean("enabled");
-
         CTWPlayer ipd = players.get(uuid);
         if (ipd == null) return;
-        if(!scrimEnabled) return;
         if (sync) {
             try {
                 Connection connection = getConnection();
@@ -672,12 +792,14 @@ public class MySQLDatabase implements IDatabase {
             st.executeUpdate(CREATE_MATCH_STATS_DB);
             st.executeUpdate(CREATE_DISCORD_LINKS);
             try { st.executeUpdate("ALTER TABLE UltraCTW_MATCHES ADD COLUMN Season VARCHAR(16) DEFAULT 'S1'"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_MATCHES ADD COLUMN Reverted BOOLEAN DEFAULT FALSE"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedElo INT DEFAULT 1000"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedWins INT DEFAULT 0"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedLosses INT DEFAULT 0"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedPlayed INT DEFAULT 0"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN DamageDealt DOUBLE DEFAULT 0"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN ArrowShots INT DEFAULT 0"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_MATCH_STATS ADD COLUMN EloDelta INT NULL"); } catch (SQLException ignored) {}
             plugin.sendLogMessage("§eThe §aUltraCTW_PD§e table has been created.");
             plugin.sendLogMessage("§eThe §aMultipliers§e table has been created.");
             plugin.sendLogMessage("§eThe §aUltraCTW_MATCH§e table has been created.");

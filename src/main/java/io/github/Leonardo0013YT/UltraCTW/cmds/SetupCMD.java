@@ -209,6 +209,7 @@ public class SetupCMD implements CommandExecutor {
                             plugin.getTop().createTops();
                             p.sendMessage(plugin.getLang().get(p, "setup.setTopBounty"));
                             break;
+
                     }
                     break;
                 case "addshop":

@@ -65,6 +65,7 @@ public class AddonManager {
                 plugin.getDb().loadTopCaptured();
                 plugin.getDb().loadTopKills();
                 plugin.getDb().loadTopWins();
+                plugin.getDb().loadTopElo();
                 Bukkit.getScheduler().scheduleSyncDelayedTask(UltraCTW.get(), () -> plugin.getTop().createTops());
             }
         }.runTaskLater(plugin, 80);

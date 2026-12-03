@@ -154,6 +154,36 @@ public class RankedCMD implements CommandExecutor {
                 }
                 openSeasonMenu(p, rm);
                 break;
+            case "settopelo":
+            case "setelo":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                rm.setTopEloLocation(p.getLocation());
+                p.sendMessage(plugin.getLang().get(p, "ranked.setTopElo"));
+                break;
+            case "revert":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                if (args.length < 2) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.revertUsage"));
+                    return true;
+                }
+                try {
+                    int matchId = Integer.parseInt(args[1]);
+                    boolean ok = plugin.getDb().revertRankedMatch(matchId);
+                    if (ok) {
+                        p.sendMessage(plugin.getLang().get(p, "ranked.revertOk").replace("<id>", String.valueOf(matchId)));
+                    } else {
+                        p.sendMessage(plugin.getLang().get(p, "ranked.revertFail").replace("<id>", String.valueOf(matchId)));
+                    }
+                } catch (NumberFormatException ex) {
+                    p.sendMessage(plugin.getLang().get(p, "ranked.revertUsage"));
+                }
+                break;
             default:
                 sendHelp(p);
                 break;

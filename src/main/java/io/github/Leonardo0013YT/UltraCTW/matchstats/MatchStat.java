@@ -14,12 +14,13 @@ public class MatchStat {
 
     private Double damageDealt;
     private Integer arrowShots;
+    private Integer eloDelta;
 
     private boolean winner;
 
     public MatchStat(int matchId, String uuid, String name, String team,
                      int kills, int deaths, int captured, int defenses,
-                     Double damageDealt, Integer arrowShots, boolean winner) {
+                     Double damageDealt, Integer arrowShots, Integer eloDelta, boolean winner) {
         this.matchId = matchId;
         this.uuid = uuid;
         this.name = name;
@@ -30,6 +31,7 @@ public class MatchStat {
         this.defenses = defenses;
         this.damageDealt = damageDealt;
         this.arrowShots = arrowShots;
+        this.eloDelta = eloDelta;
         this.winner = winner;
     }
 
@@ -43,5 +45,6 @@ public class MatchStat {
     public int getDefenses() { return defenses; }
     public Double getDamageDealt() { return damageDealt; }
     public Integer getArrowShots() { return arrowShots; }
+    public Integer getEloDelta() { return eloDelta; }
     public boolean isWinner() { return winner; }
 }

@@ -45,6 +45,9 @@ public class RankedManager {
     private final Map<UUID, Integer> teamAssignments = new HashMap<>();
     private final Map<UUID, List<org.bukkit.entity.ArmorStand>> pickHolograms = new HashMap<>();
     private final Map<UUID, BukkitTask> pendingRejoins = new HashMap<>();
+    private final Map<UUID, Integer> lastMatchEloDelta = new HashMap<>();
+    private Location topEloLocation;
+    private int topEloTaskId = -1;
 
     private RankedPhase phase = RankedPhase.IDLE;
     private BukkitTask countdownTask;
@@ -65,6 +68,8 @@ public class RankedManager {
 
     public RankedManager(UltraCTW plugin) {
         this.plugin = plugin;
+        loadTopEloLocation();
+        startTopEloTask();
     }
 
     public File getFile() {
@@ -817,6 +822,12 @@ public class RankedManager {
             }
         }
         applyTeamAssignments(game);
+        for (UUID uuid : new ArrayList<>(matchPlayers)) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p == null || !p.isOnline()) continue;
+            p.setFlying(false);
+            p.setAllowFlight(false);
+        }
         broadcast(plugin.getLang().get("ranked.matchStarting"));
         try {
             java.lang.reflect.Field f = game.getClass().getDeclaredField("starting");
@@ -895,8 +906,60 @@ public class RankedManager {
         }.runTaskTimer(plugin, 0L, 20L);
     }
 
+    public String getRankName(int elo) {
+        if (elo >= 1800) return "OBSIDIAN";
+        if (elo >= 1600) return "EMERALD";
+        if (elo >= 1400) return "DIAMOND";
+        if (elo >= 1200) return "GOLD";
+        if (elo >= 1000) return "SILVER";
+        return "BRONZE";
+    }
+
+    public String getRankDisplay(int elo) {
+        String name = getRankName(elo);
+        switch (name) {
+            case "OBSIDIAN": return ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "OBSIDIAN";
+            case "EMERALD": return ChatColor.GREEN + "" + ChatColor.BOLD + "EMERALD";
+            case "DIAMOND": return ChatColor.AQUA + "" + ChatColor.BOLD + "DIAMOND";
+            case "GOLD": return ChatColor.GOLD + "" + ChatColor.BOLD + "GOLD";
+            case "SILVER": return ChatColor.GRAY + "" + ChatColor.BOLD + "SILVER";
+            default: return ChatColor.DARK_GRAY + "" + ChatColor.BOLD + "BRONZE";
+        }
+    }
+
+    private double getRankWinMultiplier(int elo) {
+        String rank = getRankName(elo);
+        switch (rank) {
+            case "BRONZE": return 1.25;
+            case "SILVER": return 1.15;
+            case "GOLD": return 1.0;
+            case "DIAMOND": return 0.90;
+            case "EMERALD": return 0.85;
+            case "OBSIDIAN": return 0.80;
+            default: return 1.0;
+        }
+    }
+
+    private double getRankLossMultiplier(int elo) {
+        String rank = getRankName(elo);
+        switch (rank) {
+            case "BRONZE": return 0.75;
+            case "SILVER": return 0.85;
+            case "GOLD": return 1.0;
+            case "DIAMOND": return 1.10;
+            case "EMERALD": return 1.15;
+            case "OBSIDIAN": return 1.20;
+            default: return 1.0;
+        }
+    }
+
+    public Integer getLastMatchEloDelta(UUID uuid) {
+        return lastMatchEloDelta.get(uuid);
+    }
+
     private void applyElo(Game game, Team winner) {
         if (game == null || winner == null) return;
+        lastMatchEloDelta.clear();
         List<Player> winners = new ArrayList<>(winner.getMembers());
         List<Player> losers = new ArrayList<>();
         for (Team t : game.getTeams().values()) {
@@ -908,23 +971,35 @@ public class RankedManager {
         double avgL = losers.stream().mapToInt(p -> plugin.getDb().getCTWPlayer(p) != null ? plugin.getDb().getCTWPlayer(p).getRankedElo() : 1000).average().orElse(1000);
         double expectedW = 1.0 / (1.0 + Math.pow(10.0, (avgL - avgW) / 400.0));
         int k = 32;
-        int deltaW = Math.max(1, (int) Math.round(k * (1.0 - expectedW)));
-        int deltaL = Math.max(1, (int) Math.round(k * (expectedW)));
+        int baseDeltaW = Math.max(1, (int) Math.round(k * (1.0 - expectedW)));
+        int baseDeltaL = Math.max(1, (int) Math.round(k * (expectedW)));
         for (Player p : winners) {
             io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
             if (ctw == null) continue;
-            ctw.setRankedElo(ctw.getRankedElo() + deltaW);
+            int elo = ctw.getRankedElo();
+            int deltaW = Math.max(1, (int) Math.round(baseDeltaW * getRankWinMultiplier(elo)));
+            ctw.setRankedElo(elo + deltaW);
             ctw.addRankedWins(1);
             ctw.addRankedPlayed(1);
-            p.sendMessage(plugin.getLang().get(p, "ranked.eloWin").replace("<elo>", String.valueOf(ctw.getRankedElo())).replace("<delta>", "+" + deltaW));
+            lastMatchEloDelta.put(p.getUniqueId(), deltaW);
+            p.sendMessage(plugin.getLang().get(p, "ranked.eloWin")
+                    .replace("<elo>", String.valueOf(ctw.getRankedElo()))
+                    .replace("<delta>", "+" + deltaW)
+                    .replace("<rank>", getRankDisplay(ctw.getRankedElo())));
         }
         for (Player p : losers) {
             io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
             if (ctw == null) continue;
-            ctw.setRankedElo(Math.max(0, ctw.getRankedElo() - deltaL));
+            int elo = ctw.getRankedElo();
+            int deltaL = Math.max(1, (int) Math.round(baseDeltaL * getRankLossMultiplier(elo)));
+            ctw.setRankedElo(Math.max(0, elo - deltaL));
             ctw.addRankedLosses(1);
             ctw.addRankedPlayed(1);
-            p.sendMessage(plugin.getLang().get(p, "ranked.eloLose").replace("<elo>", String.valueOf(ctw.getRankedElo())).replace("<delta>", "-" + deltaL));
+            lastMatchEloDelta.put(p.getUniqueId(), -deltaL);
+            p.sendMessage(plugin.getLang().get(p, "ranked.eloLose")
+                    .replace("<elo>", String.valueOf(ctw.getRankedElo()))
+                    .replace("<delta>", "-" + deltaL)
+                    .replace("<rank>", getRankDisplay(ctw.getRankedElo())));
         }
         saveRankedPlayers(winners, losers);
     }
@@ -1168,7 +1243,7 @@ public class RankedManager {
         int losses = ctw != null ? ctw.getRankedLosses() : 0;
         String[] linesH = new String[]{
                 ChatColor.AQUA + p.getName(),
-                ChatColor.YELLOW + "ELO: " + ChatColor.WHITE + elo,
+                ChatColor.YELLOW + "ELO: " + ChatColor.WHITE + elo + " " + getRankDisplay(elo),
                 ChatColor.GREEN + "W:" + wins + ChatColor.GRAY + " / " + ChatColor.RED + "L:" + losses
         };
         double baseY = cy + 3.2;
@@ -1487,6 +1562,12 @@ public class RankedManager {
                 if (seconds <= 0) {
                     ensurePlayersInGameArena();
                     applyTeamAssignments(rankedGame);
+                    for (UUID uuid : new ArrayList<>(matchPlayers)) {
+                        Player p = Bukkit.getPlayer(uuid);
+                        if (p == null || !p.isOnline()) continue;
+                        p.setAllowFlight(true);
+                        p.setFlying(true);
+                    }
                     broadcast(plugin.getLang().get("ranked.preparationStart").replace("<seconds>", String.valueOf(preparationCountdown)));
                     broadcast(plugin.getLang().get("ranked.readyInstructions"));
                     startPreparationTimer();
@@ -1513,4 +1594,70 @@ public class RankedManager {
             }
         }
     }
+
+    public void loadTopEloLocation() {
+        FileConfiguration cfg = getConfig();
+        String s = cfg.getString("topElo.location");
+        if (s != null && !s.isEmpty()) {
+            topEloLocation = io.github.Leonardo0013YT.UltraCTW.utils.Utils.getStringLocation(s);
+        } else {
+            topEloLocation = null;
+        }
+    }
+
+    public void setTopEloLocation(Location loc) {
+        this.topEloLocation = loc == null ? null : loc.clone();
+        FileConfiguration cfg = getConfig();
+        if (this.topEloLocation == null) {
+            cfg.set("topElo.location", null);
+        } else {
+            cfg.set("topElo.location", io.github.Leonardo0013YT.UltraCTW.utils.Utils.getLocationString(this.topEloLocation));
+        }
+        saveConfig(cfg);
+        refreshTopEloHologram();
+    }
+
+    public void startTopEloTask() {
+        if (topEloTaskId != -1) return;
+        topEloTaskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(plugin, this::refreshTopEloHologram, 20L * 10, 20L * 60);
+    }
+
+    public void stopTopEloTask() {
+        if (topEloTaskId != -1) {
+            Bukkit.getScheduler().cancelTask(topEloTaskId);
+            topEloTaskId = -1;
+        }
+        removeTopEloHologram();
+    }
+
+    private void removeTopEloHologram() {
+        if (topEloLocation != null && plugin.getAdm() != null && plugin.getAdm().hasHologram(topEloLocation)) {
+            plugin.getAdm().deleteHologram(topEloLocation);
+        }
+    }
+
+    public void refreshTopEloHologram() {
+        if (topEloLocation == null || topEloLocation.getWorld() == null) return;
+        if (plugin.getAdm() == null || !plugin.getAdm().hasHologramPlugin()) return;
+        removeTopEloHologram();
+        java.util.List<String> top = plugin.getDb().getTopRankedElo(10);
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        lines.add(ChatColor.GOLD + "" + ChatColor.BOLD + "TOP RANKED ELO");
+        lines.add(ChatColor.GRAY + "(Top 10)");
+        int i = 1;
+        for (String entry : top) {
+            String[] parts = entry.split(":");
+            if (parts.length < 2) continue;
+            String name = parts[0];
+            int elo = 1000;
+            try { elo = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+            lines.add(ChatColor.YELLOW + "#" + i + " " + ChatColor.WHITE + name + " " + ChatColor.GRAY + "- " + ChatColor.AQUA + elo + " " + getRankDisplay(elo));
+            i++;
+        }
+        if (i == 1) {
+            lines.add(ChatColor.GRAY + "Sin datos");
+        }
+        plugin.getAdm().createHologram(topEloLocation.clone(), lines);
+    }
+
 }

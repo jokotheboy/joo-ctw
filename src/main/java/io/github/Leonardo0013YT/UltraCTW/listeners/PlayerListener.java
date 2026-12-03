@@ -785,6 +785,8 @@ public class PlayerListener implements Listener {
         double damage = e.getFinalDamage();
         CTWPlayer cd = plugin.getDb().getCTWPlayer(d);
         if (cd != null) cd.addDamageDealt(damage);
+        io.github.Leonardo0013YT.UltraCTW.game.GamePlayer gpd = g.getGamePlayer(d);
+        if (gpd != null) gpd.addDamageDealt(damage);
         plugin.getTgm().setTag(d, p, damage);
         return false;
     }
@@ -954,6 +956,7 @@ public class PlayerListener implements Listener {
             ctw.setShots(ctw.getShots() + 1);
             if (e.getEntity() instanceof org.bukkit.entity.Arrow) {
                 ctw.addArrowShots(1);
+                if (g.getGamePlayer(p) != null) g.getGamePlayer(p).addArrowShot();
             }
             Projectile proj = e.getEntity();
             Trail trail = plugin.getTlm().getTrails().get(ctw.getTrail());

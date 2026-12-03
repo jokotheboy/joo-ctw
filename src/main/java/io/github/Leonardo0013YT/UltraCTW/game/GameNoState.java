@@ -623,6 +623,12 @@ public void reset() {
 
 
 
+            Integer eloDelta = null;
+            if (plugin.getRankedManager() != null && plugin.getRankedManager().isRankedGame(this)) {
+                eloDelta = plugin.getRankedManager().getLastMatchEloDelta(p.getUniqueId());
+            }
+            Double dmg = ctw != null ? ctw.getDamageDealt() : null;
+            Integer arrows = ctw != null ? ctw.getArrowShots() : null;
             stats.add(new MatchStat(
                     matchId,
                     uuid,
@@ -632,8 +638,9 @@ public void reset() {
                     deaths,
                     captured,
                     defenses,
-                    null,
-                    null,
+                    dmg,
+                    arrows,
+                    eloDelta,
                     isWinner
             ));
         }

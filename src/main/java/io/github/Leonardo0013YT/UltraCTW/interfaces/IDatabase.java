@@ -23,6 +23,12 @@ public interface IDatabase {
 
     void loadTopBounty();
 
+    void loadTopElo();
+
+    boolean revertRankedMatch(int matchId);
+
+    java.util.List<String> getTopRankedElo(int limit);
+
     void createPlayer(UUID uuid, String name, CTWPlayer ctw);
     void insertMatchStatsBatch(List<MatchStat> stats);
     int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season);

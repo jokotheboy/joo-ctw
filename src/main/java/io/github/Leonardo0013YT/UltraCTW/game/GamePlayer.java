@@ -12,7 +12,8 @@ public class GamePlayer {
 
     private Player p;
     private int kills = 0, deaths = 0, PiUpgrade = 0, defenses = 0, captured = 0;
-    private double coins = 0;
+    private int arrowShots = 0;
+    private double coins = 0, damageDealt = 0;
     private ItemStack[] inv, armor;
     private boolean reset;
     private String pickaxeKey, teamHaste;
@@ -52,6 +53,14 @@ public class GamePlayer {
     }
     public void addDefenses() {
         defenses++;
+    }
+
+    public void addDamageDealt(double amount) {
+        damageDealt += amount;
+    }
+
+    public void addArrowShot() {
+        arrowShots++;
     }
 
     public void removeCoins(double amount) {

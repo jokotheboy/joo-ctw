@@ -98,6 +98,29 @@ public class TopManager {
             plugin.getAdm().createHologram(plugin.getCm().getTopCaptured().clone(), lines);
             holograms.add(plugin.getCm().getTopCaptured().clone());
         }
+
+        if (plugin.getCm().getTopElo() != null) {
+            List<String> l = plugin.getLang().getList("holograms.tops.elo");
+            if (l == null || l.isEmpty()) {
+                l = java.util.Arrays.asList("&6&lTOP RANKED ELO", "&7(Mejores 10 ELO)", "<top>");
+            }
+            ArrayList<String> lines = new ArrayList<>();
+            Top top = tops.get(TopType.ELO);
+            for (String s : l) {
+                if (s.equals("<top>")) {
+                    if (top != null) {
+                        for (int i : top.getTops().keySet()) {
+                            TopPlayer tp = top.getTops().get(i);
+                            lines.add(plugin.getLang().get("topFormat").replaceAll("<amount>", "" + tp.getAmount()).replaceAll("<name>", tp.getName()).replaceAll("<top>", "" + tp.getPosition()));
+                        }
+                    }
+                } else {
+                    lines.add(s.replaceAll("&", "§"));
+                }
+            }
+            plugin.getAdm().createHologram(plugin.getCm().getTopElo().clone(), lines);
+            holograms.add(plugin.getCm().getTopElo().clone());
+        }
     }
 
     public void remove() {
