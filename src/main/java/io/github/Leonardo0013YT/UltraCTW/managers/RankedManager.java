@@ -512,6 +512,101 @@ public class RankedManager {
         return teamAssignments.containsKey(uuid);
     }
 
+    public boolean isInMatch(UUID uuid) {
+        return matchPlayers.contains(uuid);
+    }
+
+    public void handleRejoinCommand(Player p) {
+        if (p == null) return;
+        if (!matchPlayers.contains(p.getUniqueId())) {
+            p.sendMessage(plugin.getLang().get(p, "ranked.notInMatch"));
+            return;
+        }
+        RankedPhase ph = phase;
+        if (ph == RankedPhase.PICKING || ph == RankedPhase.CAPTAIN_VOTE || ph == RankedPhase.ARENA_VETO) {
+            handleReconnectToPickLobby(p);
+            return;
+        }
+        if (ph == RankedPhase.PREPARATION || ph == RankedPhase.PLAYING) {
+            Game game = this.rankedGame;
+            if (game == null) {
+                p.sendMessage(plugin.getLang().get(p, "ranked.noGameAvailable"));
+                return;
+            }
+            boolean wasInGame = plugin.getGm().isPlayerInGame(p) && game.equals(plugin.getGm().getGameByPlayer(p));
+            if (!wasInGame) {
+                plugin.getGm().addPlayerGame(p, game.getId());
+            }
+            boolean inGame = plugin.getGm().isPlayerInGame(p) && game.equals(plugin.getGm().getGameByPlayer(p));
+            if (ph == RankedPhase.PREPARATION) {
+                if (inGame && teamAssignments.containsKey(p.getUniqueId()) && game.getTeamPlayer(p) == null) {
+                    Integer idx = teamAssignments.get(p.getUniqueId());
+                    List<Team> teamList = new ArrayList<>(game.getTeams().values());
+                    if (idx != null && idx >= 0 && idx < teamList.size()) {
+                        game.addPlayerTeam(p, teamList.get(idx));
+                    }
+                }
+                p.sendMessage(plugin.getLang().get(p, "ranked.rejoined"));
+            } else {
+                // PLAYING: addPlayerGame already triggers handlePlayerEnterArena; only call if already in game
+                if (wasInGame && inGame) {
+                    handlePlayerEnterArena(p, game);
+                }
+            }
+            return;
+        }
+        p.sendMessage(plugin.getLang().get(p, "ranked.noRejoinNow"));
+    }
+
+    public void handleReconnectToPickLobby(Player p) {
+        if (p == null || !p.isOnline()) return;
+        if (!matchPlayers.contains(p.getUniqueId())) return;
+        RankedPhase ph = phase;
+        if (ph != RankedPhase.PICKING && ph != RankedPhase.CAPTAIN_VOTE && ph != RankedPhase.ARENA_VETO && ph != RankedPhase.PREPARATION) return;
+
+        Location spawn = getPickLobbySpawn();
+        if (spawn == null || spawn.getWorld() == null) spawn = plugin.getCm().getMainLobby();
+        boolean captain = captains.contains(p.getUniqueId());
+
+        if (captain) {
+            if (spawn != null && spawn.getWorld() != null) p.teleport(spawn);
+        } else if (teamAssignments.containsKey(p.getUniqueId())) {
+            // already picked
+            if (spawn != null && spawn.getWorld() != null) p.teleport(spawn);
+        } else {
+            // unpicked - put back in box
+            Location box = boxLocations.get(p.getUniqueId());
+            if (box != null && box.getWorld() != null) {
+                boxedPlayers.add(p.getUniqueId());
+                p.teleport(box.clone().add(0, 1, 0));
+                if (!pickHolograms.containsKey(p.getUniqueId())) {
+                    createPickHologram(p.getUniqueId(), box);
+                }
+                p.sendMessage(plugin.getLang().get(p, "ranked.boxedWait"));
+            } else if (spawn != null && spawn.getWorld() != null) {
+                p.teleport(spawn);
+            }
+        }
+
+        giveRankedItems(p);
+        p.sendMessage(plugin.getLang().get(p, "ranked.reconnectedPick"));
+
+        if (ph == RankedPhase.PICKING && captain) {
+            int idx = captains.indexOf(p.getUniqueId());
+            if (idx != -1 && idx == pickTurn) {
+                promptPick();
+            } else {
+                p.sendMessage(plugin.getLang().get(p, "ranked.waitPickTurn"));
+            }
+        } else if (ph == RankedPhase.ARENA_VETO && captain) {
+            int idx = captains.indexOf(p.getUniqueId());
+            if (idx != -1 && idx == (vetoTurn % Math.max(1, captains.size()))) {
+                openVetoGui(p);
+                p.sendMessage(plugin.getLang().get(p, "ranked.yourTurnVeto"));
+            }
+        }
+    }
+
     public boolean isEligibleForRejoin(Player p, Game game) {
         if (p == null || game == null) return false;
         if (phase != RankedPhase.PLAYING) return false;
@@ -611,9 +706,13 @@ public class RankedManager {
             finishPicking();
             return;
         }
-        Player captain = Bukkit.getPlayer(captains.get(pickTurn));
-        if (captain == null) {
-            autoPick();
+        UUID captainUuid = captains.get(pickTurn);
+        Player captain = Bukkit.getPlayer(captainUuid);
+        if (captain == null || !captain.isOnline()) {
+            String name = Bukkit.getOfflinePlayer(captainUuid).getName();
+            broadcast(plugin.getLang().get("ranked.captainOfflinePick")
+                    .replace("<captain>", name != null ? name : "Capitán")
+                    .replace("<seconds>", String.valueOf(pickCountdown)));
             return;
         }
         captain.sendMessage(plugin.getLang().get(captain, "ranked.yourTurnPick"));
@@ -638,32 +737,37 @@ public class RankedManager {
             captain.sendMessage(plugin.getLang().get(captain, "ranked.pickInvalid"));
             return;
         }
-        assignPickedPlayer(captain, target);
+        assignPickedPlayer(captain.getUniqueId(), target.getUniqueId());
     }
 
-    private void assignPickedPlayer(Player captain, Player target) {
+    private void assignPickedPlayer(UUID captainUuid, UUID targetUuid) {
         Game game = this.rankedGame != null ? this.rankedGame : plugin.getGm().getSelectedGame();
-        int teamIdx = captains.indexOf(captain.getUniqueId());
+        int teamIdx = captains.indexOf(captainUuid);
         if (teamIdx < 0) teamIdx = pickTurn;
-        teamAssignments.put(target.getUniqueId(), teamIdx);
+        teamAssignments.put(targetUuid, teamIdx);
+        String captainName = Bukkit.getOfflinePlayer(captainUuid).getName();
+        if (captainName == null) captainName = "Captain";
+        String targetName = Bukkit.getOfflinePlayer(targetUuid).getName();
+        if (targetName == null) targetName = "Player";
         String teamName = "Team " + (teamIdx + 1);
+        Player target = Bukkit.getPlayer(targetUuid);
         if (game != null) {
             List<Team> teamList = new ArrayList<>(game.getTeams().values());
             if (teamIdx >= 0 && teamIdx < teamList.size()) {
                 Team team = teamList.get(teamIdx);
                 teamName = team.getName();
-                if (plugin.getGm().isPlayerInGame(target) && game.getTeamPlayer(target) == null) {
+                if (target != null && plugin.getGm().isPlayerInGame(target) && game.getTeamPlayer(target) == null) {
                     game.addPlayerTeam(target, team);
                 }
             }
         }
-        unboxPlayer(target.getUniqueId());
+        unboxPlayer(targetUuid);
         String pickMsg = plugin.getLang().get("ranked.playerPicked")
-                .replace("<captain>", captain.getName())
-                .replace("<player>", target.getName())
+                .replace("<captain>", captainName)
+                .replace("<player>", targetName)
                 .replace("<team>", teamName);
         broadcast(pickMsg);
-        broadcastTitle(ChatColor.GREEN + captain.getName(), ChatColor.YELLOW + "pickeó a " + ChatColor.WHITE + target.getName());
+        broadcastTitle(ChatColor.GREEN + captainName, ChatColor.YELLOW + "pickeó a " + ChatColor.WHITE + targetName);
         broadcastSound("ORB_PICKUP");
         pickNumber++;
         pickTurn = getPickTurnForNumber(pickNumber);
@@ -676,22 +780,32 @@ public class RankedManager {
     }
 
     private void autoPick() {
-        Player captain = Bukkit.getPlayer(captains.get(pickTurn));
+        UUID captainUuid = (pickTurn >= 0 && pickTurn < captains.size()) ? captains.get(pickTurn) : null;
         List<UUID> available = getAvailablePickUUIDs();
         if (available.isEmpty()) {
-            finishPicking();
-            return;
+            available = getAvailablePickUUIDsIncludingOffline();
         }
-        Player target = Bukkit.getPlayer(available.get(0));
-        if (captain != null && target != null) {
-            broadcast(plugin.getLang().get("ranked.autoPick").replace("<player>", target.getName()));
-            assignPickedPlayer(captain, target);
-        } else {
+        if (captainUuid == null || available.isEmpty()) {
+            if (available.isEmpty()) { finishPicking(); return; }
             pickNumber++;
             pickTurn = getPickTurnForNumber(pickNumber);
             pickCountdown = getConfig().getInt("queue.pickSeconds", 20);
             if (allPicked()) finishPicking(); else promptPick();
+            return;
         }
+        UUID targetUuid = available.get(0);
+        String targetName = Bukkit.getOfflinePlayer(targetUuid).getName();
+        broadcast(plugin.getLang().get("ranked.autoPick").replace("<player>", targetName != null ? targetName : "Player"));
+        assignPickedPlayer(captainUuid, targetUuid);
+    }
+
+    private List<UUID> getAvailablePickUUIDsIncludingOffline() {
+        List<UUID> available = new ArrayList<>();
+        for (UUID uuid : matchPlayers) {
+            if (captains.contains(uuid)) continue;
+            if (!isPicked(uuid)) available.add(uuid);
+        }
+        return available;
     }
 
     private boolean isPicked(UUID uuid) {
@@ -1341,18 +1455,21 @@ public class RankedManager {
         if (phase != RankedPhase.ARENA_VETO) return;
         if (captains.isEmpty()) return;
         cancelVetoTask();
-        Player captain = Bukkit.getPlayer(captains.get(vetoTurn % captains.size()));
+        UUID captainUuid = captains.get(vetoTurn % captains.size());
+        Player captain = Bukkit.getPlayer(captainUuid);
         if (captain == null || !captain.isOnline()) {
-            vetoTurn++;
-            if (vetoTurn > 20) { finishArenaVeto(pickRandomRemainingVeto()); return; }
-            openVetoGuiForCurrentCaptain();
+            String name = Bukkit.getOfflinePlayer(captainUuid).getName();
+            broadcast(plugin.getLang().get("ranked.captainOfflineVeto")
+                    .replace("<captain>", name != null ? name : "Capitán")
+                    .replace("<seconds>", String.valueOf(getConfig().getInt("queue.vetoSeconds", 20))));
+            startVetoCountdown(captainUuid);
             return;
         }
         captain.sendMessage(plugin.getLang().get(captain, "ranked.yourTurnVeto"));
         sendTitle(captain, ChatColor.RED + "Tu turno", ChatColor.YELLOW + "Veta una arena");
         playSound(captain, "NOTE_PLING");
         openVetoGui(captain);
-        startVetoCountdown(captain.getUniqueId());
+        startVetoCountdown(captainUuid);
     }
 
     private void startVetoCountdown(UUID captainUuid) {
@@ -1636,9 +1753,6 @@ public class RankedManager {
             if (as != null && !as.isDead()) as.remove();
         }
         topEloStands.clear();
-        if (topEloLocation != null && plugin.getAdm() != null && plugin.getAdm().hasHologram(topEloLocation)) {
-            plugin.getAdm().deleteHologram(topEloLocation);
-        }
     }
 
     public void refreshTopEloHologram() {

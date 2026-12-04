@@ -1,6 +1,7 @@
 package io.github.Leonardo0013YT.UltraCTW.listeners;
 
 import io.github.Leonardo0013YT.UltraCTW.UltraCTW;
+import io.github.Leonardo0013YT.UltraCTW.managers.RankedManager;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -12,6 +13,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -61,12 +63,33 @@ public class RankedListener implements Listener {
         Player p = e.getPlayer();
         if (plugin.getRankedManager() == null) return;
         if (!plugin.getRankedManager().isInQueue(p.getUniqueId())) return;
-        // Allow ranked rejoin during PLAYING if player has team assignment
-        if (plugin.getRankedManager().getPhase() == io.github.Leonardo0013YT.UltraCTW.managers.RankedManager.RankedPhase.PLAYING
-                && plugin.getRankedManager().hasTeamAssignment(p.getUniqueId())) {
-            return;
+        RankedManager rm = plugin.getRankedManager();
+        RankedManager.RankedPhase ph = rm.getPhase();
+        // Keep players in active match phases for reconnect
+        if (ph == RankedManager.RankedPhase.PICKING || ph == RankedManager.RankedPhase.CAPTAIN_VOTE
+                || ph == RankedManager.RankedPhase.ARENA_VETO || ph == RankedManager.RankedPhase.PREPARATION
+                || ph == RankedManager.RankedPhase.PLAYING) {
+            if (rm.isInMatch(p.getUniqueId())) return;
         }
         plugin.getRankedManager().leaveQueue(p);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        if (plugin.getRankedManager() == null) return;
+        RankedManager rm = plugin.getRankedManager();
+        if (!rm.isInMatch(p.getUniqueId())) return;
+        RankedManager.RankedPhase ph = rm.getPhase();
+        if (ph == RankedManager.RankedPhase.PICKING || ph == RankedManager.RankedPhase.CAPTAIN_VOTE
+                || ph == RankedManager.RankedPhase.ARENA_VETO || ph == RankedManager.RankedPhase.PREPARATION
+                || ph == RankedManager.RankedPhase.PLAYING) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline()) return;
+                p.sendMessage(plugin.getLang().get(p, "ranked.rejoinCommandHint"));
+                try { p.playSound(p.getLocation(), org.bukkit.Sound.valueOf("NOTE_PLING"), 1f, 1.5f); } catch (Throwable ignored) {}
+            }, 40L);
+        }
     }
 
     @EventHandler

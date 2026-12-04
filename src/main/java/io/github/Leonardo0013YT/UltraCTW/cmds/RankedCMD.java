@@ -35,6 +35,9 @@ public class RankedCMD implements CommandExecutor {
             case "leave":
                 rm.leaveQueue(p);
                 break;
+            case "rejoin":
+                rm.handleRejoinCommand(p);
+                break;
             case "vote":
                 if (args.length < 2) {
                     p.sendMessage(plugin.getLang().get(p, "ranked.usageVote"));
