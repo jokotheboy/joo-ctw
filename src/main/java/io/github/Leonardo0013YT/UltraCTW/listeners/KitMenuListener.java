@@ -55,11 +55,14 @@ public class KitMenuListener implements Listener {
         if (topClick) {
             if (raw >= 36) {
                 e.setCancelled(true);
-                if (raw == 48) {
+                if (raw == 46) {
+                    p.closeInventory();
+                    new io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD(plugin).openJoinMenu(p);
+                } else if (raw == 48) {
                     saveKit(p, top);
                 } else if (raw == 49) {
                     p.closeInventory();
-                    p.performCommand("join");
+                    p.performCommand("join play");
                 } else if (raw == 50) {
                     p.closeInventory();
                     p.sendMessage(ChatColor.YELLOW + "Kit: cambios cancelados.");

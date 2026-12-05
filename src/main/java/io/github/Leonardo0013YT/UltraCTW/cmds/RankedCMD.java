@@ -291,6 +291,12 @@ public class RankedCMD implements CommandExecutor {
                 inv.addItem(it);
             }
         }
+        org.bukkit.inventory.ItemStack back = new org.bukkit.inventory.ItemStack(org.bukkit.Material.ARROW);
+        org.bukkit.inventory.meta.ItemMeta backMeta = back.getItemMeta();
+        backMeta.setDisplayName(org.bukkit.ChatColor.RED + "Volver");
+        backMeta.setLore(java.util.Arrays.asList(org.bukkit.ChatColor.GRAY + "Volver al menu"));
+        back.setItemMeta(backMeta);
+        inv.setItem(49, back);
         p.openInventory(inv);
     }
 

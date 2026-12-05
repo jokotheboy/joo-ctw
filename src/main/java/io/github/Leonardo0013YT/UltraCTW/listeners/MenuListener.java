@@ -139,6 +139,11 @@ public class MenuListener implements Listener {
         }
         if (e.getView().getTitle().equals("Ranked Boxes")) {
             e.setCancelled(true);
+            String dn = item.hasItemMeta() && item.getItemMeta().hasDisplayName() ? ChatColor.stripColor(item.getItemMeta().getDisplayName()) : "";
+            if (dn.equalsIgnoreCase("Volver")) {
+                new io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD(plugin).openJoinMenu(p);
+                return;
+            }
             RankedManager rm = plugin.getRankedManager();
             if (rm == null) return;
             if (!item.hasItemMeta() || !item.getItemMeta().hasLore()) return;
@@ -161,6 +166,29 @@ public class MenuListener implements Listener {
             rm.setPlayerBoxSelection(p.getUniqueId(), id);
             p.sendMessage(ChatColor.GREEN + "Caja seleccionada: " + ChatColor.YELLOW + cfg.getString("definitions." + id + ".name", id));
             openRankedBoxes(p);
+            return;
+        }
+        if (e.getView().getTitle().equals(io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD.MENU_TITLE)) {
+            e.setCancelled(true);
+            if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
+            String dn = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+            if (dn.equalsIgnoreCase("Ranked Menu")) {
+                openRankedBoxes(p);
+                return;
+            }
+            if (dn.equalsIgnoreCase("Kit Edit")) {
+                new io.github.Leonardo0013YT.UltraCTW.cmds.KitCMD(plugin).openKitMenu(p);
+                return;
+            }
+            if (dn.equalsIgnoreCase("Entrar a la Arena")) {
+                p.closeInventory();
+                new io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD(plugin).doJoin(p);
+                return;
+            }
+            if (dn.equalsIgnoreCase("Cerrar")) {
+                p.closeInventory();
+                return;
+            }
             return;
         }
         if (e.getView().getTitle().equals(plugin.getLang().get("menus.buffItems.title"))) {
@@ -1157,6 +1185,12 @@ public class MenuListener implements Listener {
                 inv.addItem(it);
             }
         }
+        org.bukkit.inventory.ItemStack back = new org.bukkit.inventory.ItemStack(org.bukkit.Material.ARROW);
+        org.bukkit.inventory.meta.ItemMeta backMeta = back.getItemMeta();
+        backMeta.setDisplayName(ChatColor.RED + "Volver");
+        backMeta.setLore(java.util.Arrays.asList(ChatColor.GRAY + "Volver al menu"));
+        back.setItemMeta(backMeta);
+        inv.setItem(49, back);
         p.openInventory(inv);
     }
 

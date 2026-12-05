@@ -78,6 +78,8 @@ public class KitCMD implements CommandExecutor {
         }
 
         // Action buttons
+        inv.setItem(46, makeButton(Material.ARROW, ChatColor.RED + "" + ChatColor.BOLD + "Volver",
+                ChatColor.GRAY + "Volver al menu"));
         inv.setItem(48, makeButton(Material.EMERALD, ChatColor.GREEN + "" + ChatColor.BOLD + "Guardar kit",
                 ChatColor.GRAY + "Guarda tu inventario y hotbar"));
         inv.setItem(49, makeButton(Material.BOOK, ChatColor.AQUA + "" + ChatColor.BOLD + "Entrar a partida",
