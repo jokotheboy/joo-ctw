@@ -118,6 +118,29 @@ public class RankedManager {
         return (def == null || def.isEmpty()) ? "box_default.schematic" : def;
     }
 
+    public String getPlayerBoxSelection(UUID uuid) {
+        if (uuid == null) return null;
+        return getRankedBoxesConfig().getString("players." + uuid.toString());
+    }
+
+    public void setPlayerBoxSelection(UUID uuid, String boxId) {
+        if (uuid == null || boxId == null) return;
+        File file = getRankedBoxesFile();
+        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        cfg.set("players." + uuid.toString(), boxId);
+        try {
+            cfg.save(file);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public boolean canUseBox(Player p, String permission) {
+        if (p == null) return false;
+        if (permission == null || permission.trim().isEmpty() || permission.equalsIgnoreCase("none")) return true;
+        return p.hasPermission(permission);
+    }
+
     public boolean isEnabled() {
         return getConfig().getBoolean("enabled", false);
     }

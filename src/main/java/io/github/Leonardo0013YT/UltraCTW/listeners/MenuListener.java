@@ -137,6 +137,32 @@ public class MenuListener implements Listener {
             openRankedArenas(p);
             return;
         }
+        if (e.getView().getTitle().equals("Ranked Boxes")) {
+            e.setCancelled(true);
+            RankedManager rm = plugin.getRankedManager();
+            if (rm == null) return;
+            if (!item.hasItemMeta() || !item.getItemMeta().hasLore()) return;
+            String id = null;
+            for (String l : item.getItemMeta().getLore()) {
+                String s = ChatColor.stripColor(l);
+                if (s.startsWith("ID: ")) {
+                    id = s.substring(4).trim();
+                    break;
+                }
+            }
+            if (id == null || id.isEmpty()) return;
+            org.bukkit.configuration.file.FileConfiguration cfg = rm.getRankedBoxesConfig();
+            if (!cfg.isConfigurationSection("definitions." + id)) return;
+            String perm = cfg.getString("definitions." + id + ".permission", "none");
+            if (!rm.canUseBox(p, perm)) {
+                p.sendMessage(ChatColor.RED + "No tienes permiso para usar esta caja.");
+                return;
+            }
+            rm.setPlayerBoxSelection(p.getUniqueId(), id);
+            p.sendMessage(ChatColor.GREEN + "Caja seleccionada: " + ChatColor.YELLOW + cfg.getString("definitions." + id + ".name", id));
+            openRankedBoxes(p);
+            return;
+        }
         if (e.getView().getTitle().equals(plugin.getLang().get("menus.buffItems.title"))) {
             e.setCancelled(true);
             if (e.getCurrentItem() == null || e.getCurrentItem().getType().equals(Material.AIR)) {
@@ -1086,6 +1112,50 @@ public class MenuListener implements Listener {
             meta.setLore(lore);
             it.setItemMeta(meta);
             inv.addItem(it);
+        }
+        p.openInventory(inv);
+    }
+
+    public void openRankedBoxes(Player p) {
+        RankedManager rm = plugin.getRankedManager();
+        if (rm == null) return;
+        org.bukkit.configuration.file.FileConfiguration cfg = rm.getRankedBoxesConfig();
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 54, "Ranked Boxes");
+        String selected = rm.getPlayerBoxSelection(p.getUniqueId());
+        if (cfg.isConfigurationSection("definitions")) {
+            for (String id : cfg.getConfigurationSection("definitions").getKeys(false)) {
+                String path = "definitions." + id + ".";
+                String name = cfg.getString(path + "name", "Box " + id);
+                String perm = cfg.getString(path + "permission", "none");
+                String itemName = cfg.getString(path + "item", "CHEST");
+                boolean canUse = rm.canUseBox(p, perm);
+                boolean isSelected = selected != null && selected.equals(id);
+
+                org.bukkit.Material mat = org.bukkit.Material.matchMaterial(itemName);
+                if (mat == null) mat = org.bukkit.Material.CHEST;
+                if (!canUse) mat = org.bukkit.Material.BARRIER;
+
+                org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(mat);
+                org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+                meta.setDisplayName((isSelected ? ChatColor.GREEN : (canUse ? ChatColor.YELLOW : ChatColor.RED)) + name);
+                java.util.List<String> lore = new java.util.ArrayList<>();
+                lore.add(ChatColor.GRAY + "ID: " + ChatColor.WHITE + id);
+                lore.add(canUse ? ChatColor.GREEN + "Permiso: OK" : ChatColor.RED + "Sin permiso");
+                if (isSelected) {
+                    lore.add(ChatColor.GOLD + "Seleccionada");
+                } else if (canUse) {
+                    lore.add(ChatColor.GRAY + "Click para seleccionar");
+                } else {
+                    lore.add(ChatColor.DARK_RED + "No puedes seleccionar esta caja");
+                }
+                meta.setLore(lore);
+                if (isSelected) {
+                    meta.addEnchant(org.bukkit.enchantments.Enchantment.DURABILITY, 1, true);
+                    meta.addItemFlags(org.bukkit.inventory.ItemFlag.HIDE_ENCHANTS);
+                }
+                it.setItemMeta(meta);
+                inv.addItem(it);
+            }
         }
         p.openInventory(inv);
     }

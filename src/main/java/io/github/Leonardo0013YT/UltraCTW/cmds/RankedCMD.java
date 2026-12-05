@@ -150,13 +150,16 @@ public class RankedCMD implements CommandExecutor {
                 }
                 openSeasonMenu(p, rm);
                 break;
-            case "menu":
+            case "settings":
             case "admin":
                 if (!p.hasPermission("ctw.admin")) {
                     p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
                     return true;
                 }
                 openAdminMenu(p);
+                break;
+            case "menu":
+                openBoxMenu(p);
                 break;
             case "settopelo":
             case "setelo":
@@ -245,6 +248,50 @@ public class RankedCMD implements CommandExecutor {
         meta.setLore(lore);
         it.setItemMeta(meta);
         return it;
+    }
+
+    private void openBoxMenu(Player p) {
+        RankedManager rm = plugin.getRankedManager();
+        if (rm == null) return;
+        org.bukkit.configuration.file.FileConfiguration cfg = rm.getRankedBoxesConfig();
+        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 54, "Ranked Boxes");
+        String selected = rm.getPlayerBoxSelection(p.getUniqueId());
+        if (cfg.isConfigurationSection("definitions")) {
+            for (String id : cfg.getConfigurationSection("definitions").getKeys(false)) {
+                String path = "definitions." + id + ".";
+                String name = cfg.getString(path + "name", "Box " + id);
+                String perm = cfg.getString(path + "permission", "none");
+                String itemName = cfg.getString(path + "item", "CHEST");
+                boolean canUse = rm.canUseBox(p, perm);
+                boolean isSelected = selected != null && selected.equals(id);
+
+                org.bukkit.Material mat = org.bukkit.Material.matchMaterial(itemName);
+                if (mat == null) mat = org.bukkit.Material.CHEST;
+                if (!canUse) mat = org.bukkit.Material.BARRIER;
+
+                org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(mat);
+                org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+                meta.setDisplayName((isSelected ? org.bukkit.ChatColor.GREEN : (canUse ? org.bukkit.ChatColor.YELLOW : org.bukkit.ChatColor.RED)) + name);
+                java.util.List<String> lore = new java.util.ArrayList<>();
+                lore.add(org.bukkit.ChatColor.GRAY + "ID: " + org.bukkit.ChatColor.WHITE + id);
+                lore.add(canUse ? org.bukkit.ChatColor.GREEN + "Permiso: OK" : org.bukkit.ChatColor.RED + "Sin permiso");
+                if (isSelected) {
+                    lore.add(org.bukkit.ChatColor.GOLD + "Seleccionada");
+                } else if (canUse) {
+                    lore.add(org.bukkit.ChatColor.GRAY + "Click para seleccionar");
+                } else {
+                    lore.add(org.bukkit.ChatColor.DARK_RED + "No puedes seleccionar esta caja");
+                }
+                meta.setLore(lore);
+                if (isSelected) {
+                    meta.addEnchant(org.bukkit.enchantments.Enchantment.DURABILITY, 1, true);
+                    meta.addItemFlags(org.bukkit.inventory.ItemFlag.HIDE_ENCHANTS);
+                }
+                it.setItemMeta(meta);
+                inv.addItem(it);
+            }
+        }
+        p.openInventory(inv);
     }
 
     private void openSeasonMenu(Player p, RankedManager rm) {
