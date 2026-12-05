@@ -28,6 +28,7 @@ io\github\Leonardo0013YT\UltraCTW\managers\WinDancesManager.class
 io\github\Leonardo0013YT\UltraCTW\database\MySQLDatabase$2.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\windances\WinDanceDestroyIsland$2.class
 io\github\Leonardo0013YT\UltraCTW\game\GameWinFlag$ValueComparator.class
+io\github\Leonardo0013YT\UltraCTW\listeners\KitMenuListener.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\killeffects\KillEffectCookieFountain$1.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\wineffects\WinEffectFireworks$1.class
 io\github\Leonardo0013YT\UltraCTW\cosmetics\wineffects\WinEffectIceWalker.class

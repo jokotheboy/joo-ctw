@@ -40,15 +40,18 @@ public class LayoutManager {
     }
 
     public void saveKit(Player player) throws IOException {
-        String uuid = player.getUniqueId().toString();
-        String inventoryData = serializeItemStackArray(player.getInventory().getContents());
+        saveKit(player.getUniqueId(), player.getInventory().getContents());
+    }
+
+    public void saveKit(UUID uuid, ItemStack[] contents) throws IOException {
+        String inventoryData = serializeItemStackArray(contents);
 
         try (PreparedStatement ps = connection.prepareStatement("REPLACE INTO kits (uuid, inventory) VALUES (?, ?)")) {
-            ps.setString(1, uuid);
+            ps.setString(1, uuid.toString());
             ps.setString(2, inventoryData);
             ps.executeUpdate();
 
-            kitCache.remove(player.getUniqueId()); // limpia cache para cargar kit nuevo
+            kitCache.remove(uuid); // limpia cache para cargar kit nuevo
         } catch (SQLException e) {
             e.printStackTrace();
         }
@@ -78,6 +81,22 @@ public class LayoutManager {
         } catch (IOException | ClassNotFoundException e) {
             player.sendMessage(ChatColor.RED + "Error on load the kit.");
             e.printStackTrace();
+        }
+    }
+
+    public ItemStack[] getSavedKit(UUID uuid) {
+        try {
+            ItemStack[] kit = kitCache.get(uuid);
+            if (kit == null) {
+                String inventoryData = loadKit(uuid.toString());
+                if (inventoryData == null) return null;
+                kit = deserializeItemStackArray(inventoryData);
+                kitCache.put(uuid, kit);
+            }
+            return cloneItems(kit);
+        } catch (IOException | ClassNotFoundException e) {
+            e.printStackTrace();
+            return null;
         }
     }
 

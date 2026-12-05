@@ -241,6 +241,7 @@ public class UltraCTW extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new MenuItemsListener()   , this);
         getServer().getPluginManager().registerEvents(new WoolMergeListener()   , this);
         getServer().getPluginManager().registerEvents(new RankedListener(this), this);
+        getServer().getPluginManager().registerEvents(new io.github.Leonardo0013YT.UltraCTW.listeners.KitMenuListener(this), this);
 
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             new Placeholders(this).register();
