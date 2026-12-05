@@ -17,6 +17,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
+import com.sk89q.worldedit.CuboidClipboard;
+import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.Vector;
+import com.sk89q.worldedit.WorldEdit;
+import com.sk89q.worldedit.blocks.BaseBlock;
+import com.sk89q.worldedit.bukkit.BukkitWorld;
 
 import java.io.File;
 import java.io.IOException;
@@ -44,6 +50,7 @@ public class RankedManager {
     private final Set<String> vetoBanned = new HashSet<>();
     private final Map<UUID, Integer> teamAssignments = new HashMap<>();
     private final Map<UUID, List<org.bukkit.entity.ArmorStand>> pickHolograms = new HashMap<>();
+    private final Map<String, UUID> boxSigns = new HashMap<>();
     private final Map<UUID, BukkitTask> pendingRejoins = new HashMap<>();
     private final Map<UUID, Integer> lastMatchEloDelta = new HashMap<>();
     private Location topEloLocation;
@@ -65,6 +72,7 @@ public class RankedManager {
     private int pickNumber = 0;
     private int vetoTurn = 0; // 0 captain1, 1 captain2
     private boolean vetoThenPick = false;
+    private boolean testMode = false;
     private Game rankedGame;
 
     public RankedManager(UltraCTW plugin) {
@@ -89,8 +97,37 @@ public class RankedManager {
         }
     }
 
+    public File getRankedBoxesFile() {
+        return new File(plugin.getDataFolder(), "ranked_boxes.yml");
+    }
+
+    public FileConfiguration getRankedBoxesConfig() {
+        return YamlConfiguration.loadConfiguration(getRankedBoxesFile());
+    }
+
+    private String resolvePlayerBoxSchematic(UUID uuid) {
+        FileConfiguration boxes = getRankedBoxesConfig();
+        String selected = boxes.getString("players." + uuid.toString());
+        if (selected != null && !selected.isEmpty()) {
+            String schematic = boxes.getString("definitions." + selected + ".schematic");
+            if (schematic != null && !schematic.isEmpty()) {
+                return schematic;
+            }
+        }
+        String def = getConfig().getString("pickLobby.defaultBoxSchematic", "box_default.schematic");
+        return (def == null || def.isEmpty()) ? "box_default.schematic" : def;
+    }
+
     public boolean isEnabled() {
         return getConfig().getBoolean("enabled", false);
+    }
+
+    public boolean isTestMode() {
+        return testMode;
+    }
+
+    public void setTestMode(boolean testMode) {
+        this.testMode = testMode;
     }
 
     public RankedPhase getPhase() {
@@ -138,6 +175,7 @@ public class RankedManager {
     }
 
     public int getRequiredPlayers() {
+        if (testMode) return 1;
         return getTeamSize() * 2;
     }
 
@@ -301,7 +339,11 @@ public class RankedManager {
                 }
                 if (countdown <= 0) {
                     cancelCountdown();
-                    startCaptainVote();
+                    if (testMode) {
+                        startTestModeSession();
+                    } else {
+                        startCaptainVote();
+                    }
                     return;
                 }
                 broadcast(plugin.getLang().get("ranked.countdown").replace("<seconds>", String.valueOf(countdown)));
@@ -1150,6 +1192,84 @@ public class RankedManager {
         phase = queue.isEmpty() ? RankedPhase.IDLE : RankedPhase.QUEUE;
     }
 
+    public void forceStop() {
+        // Collect all involved players before clearing state.
+        LinkedHashSet<UUID> targets = new LinkedHashSet<>();
+        targets.addAll(queue);
+        targets.addAll(matchPlayers);
+        targets.addAll(captainCandidates);
+        targets.addAll(captains);
+        targets.addAll(teamAssignments.keySet());
+        targets.addAll(pendingRejoins.keySet());
+
+        Game game = this.rankedGame;
+        if (game != null) {
+            try {
+                for (Player p : new ArrayList<>(game.getPlayers())) {
+                    if (p != null) targets.add(p.getUniqueId());
+                }
+            } catch (Throwable ignored) {}
+            try {
+                for (Player sp : new ArrayList<>(game.getSpectators())) {
+                    if (sp != null) targets.add(sp.getUniqueId());
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // Clear boxes before teleport/removal.
+        clearBoxes();
+
+        // Remove players from game / send to lobby.
+        for (UUID uuid : targets) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p == null || !p.isOnline()) continue;
+            try {
+                if (plugin.getGm().isPlayerInGame(p)) {
+                    plugin.getGm().removePlayerGame(p, true);
+                } else {
+                    if (plugin.getCm().getMainLobby() != null && plugin.getCm().getMainLobby().getWorld() != null) {
+                        p.teleport(plugin.getCm().getMainLobby());
+                    }
+                }
+                p.setAllowFlight(false);
+                p.setFlying(false);
+            } catch (Throwable t) {
+                try {
+                    if (plugin.getCm().getMainLobby() != null && plugin.getCm().getMainLobby().getWorld() != null) {
+                        p.teleport(plugin.getCm().getMainLobby());
+                    }
+                } catch (Throwable ignored) {}
+            }
+            p.sendMessage(ChatColor.RED + "[Ranked] La ranked fue detenida por un administrador.");
+        }
+
+        // Full reset (like reload of ranked state).
+        cancelCountdown();
+        cancelVote();
+        if (pickTask != null) { pickTask.cancel(); pickTask = null; }
+        if (preparationTask != null) { preparationTask.cancel(); preparationTask = null; }
+        if (vetoTask != null) { vetoTask.cancel(); vetoTask = null; }
+        for (BukkitTask t2 : pendingRejoins.values()) { if (t2 != null) t2.cancel(); }
+        pendingRejoins.clear();
+        clearBoxes();
+        queue.clear();
+        matchPlayers.clear();
+        captainVotes.clear();
+        captainCandidates.clear();
+        captains.clear();
+        readyPlayers.clear();
+        pickOrder.clear();
+        pickTurn = 0;
+        pickNumber = 0;
+        vetoTurn = 0;
+        vetoThenPick = false;
+        vetoPool.clear();
+        vetoBanned.clear();
+        teamAssignments.clear();
+        rankedGame = null;
+        phase = RankedPhase.IDLE;
+    }
+
     private void removeOfflineFromMatch() {
         Iterator<UUID> it = matchPlayers.iterator();
         while (it.hasNext()) {
@@ -1260,6 +1380,77 @@ public class RankedManager {
         return locs;
     }
 
+    private void startTestModeSession() {
+        removeOfflineFromQueue();
+        if (queue.isEmpty()) {
+            broadcastWaiting(plugin.getLang().get("ranked.notEnoughPlayers"));
+            resetRanked();
+            return;
+        }
+        matchPlayers.clear();
+        // In testmode take the first queued player (enough for testing)
+        UUID first = queue.iterator().next();
+        queue.remove(first);
+        matchPlayers.add(first);
+
+        phase = RankedPhase.PREPARATION;
+        ensurePlayersInGame();
+        clearBoxes();
+
+        Location spawn = getPickLobbySpawn();
+        if (spawn == null) spawn = plugin.getCm().getMainLobby();
+        List<Location> boxes = getConfiguredBoxes();
+        List<String> schematics = getAvailableTestBoxSchematics();
+        java.util.Random rnd = new java.util.Random();
+
+        if (boxes.isEmpty()) {
+            // No configured boxes: still place one at spawn so the user can see something.
+            Location fallback = (spawn != null ? spawn.clone() : null);
+            if (fallback != null) {
+                UUID fake = java.util.UUID.randomUUID();
+                boxedPlayers.add(fake);
+                boxLocations.put(fake, fallback.clone());
+                String sch = schematics.isEmpty() ? getConfig().getString("pickLobby.defaultBoxSchematic", "box_default.schematic") : schematics.get(rnd.nextInt(schematics.size()));
+                placeBoxSchematic(fake, fallback.clone(), sch);
+            }
+        } else {
+            for (int i = 0; i < boxes.size(); i++) {
+                Location box = boxes.get(i).clone();
+                UUID fake = java.util.UUID.randomUUID();
+                boxedPlayers.add(fake);
+                boxLocations.put(fake, box.clone());
+                String sch = schematics.isEmpty() ? getConfig().getString("pickLobby.defaultBoxSchematic", "box_default.schematic") : schematics.get(rnd.nextInt(schematics.size()));
+                placeBoxSchematic(fake, box, sch);
+            }
+        }
+
+        for (UUID uuid : new ArrayList<>(matchPlayers)) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p == null || !p.isOnline()) continue;
+            if (spawn != null && spawn.getWorld() != null) {
+                p.teleport(spawn.clone().add(0, 1, 0));
+            }
+            giveRankedItems(p);
+            p.sendMessage(ChatColor.GREEN + "[Ranked] TestMode activo: cajas generadas en pick locations al azar. Usa /ranked stop para terminar.");
+        }
+
+        broadcast(ChatColor.YELLOW + "[Ranked] TestMode: sesión de prueba iniciada (cajas aleatorias).");
+    }
+
+    private List<String> getAvailableTestBoxSchematics() {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        FileConfiguration boxes = getRankedBoxesConfig();
+        if (boxes.isConfigurationSection("definitions")) {
+            for (String key : boxes.getConfigurationSection("definitions").getKeys(false)) {
+                String sch = boxes.getString("definitions." + key + ".schematic");
+                if (sch != null && !sch.trim().isEmpty()) out.add(sch.trim());
+            }
+        }
+        String def = getConfig().getString("pickLobby.defaultBoxSchematic", "box_default.schematic");
+        if (def != null && !def.trim().isEmpty()) out.add(def.trim());
+        return new ArrayList<>(out);
+    }
+
     private void setupPickLobbyForPlayers() {
         clearBoxes();
         if (!isPickLobbyEnabled()) return;
@@ -1278,14 +1469,187 @@ public class RankedManager {
             box = box.clone();
             boxLocations.put(uuid, box.clone());
             boxedPlayers.add(uuid);
-            buildCage(uuid, box);
+            placeBoxSchematic(uuid, box);
             p.teleport(box.clone().add(0, 1, 0));
-            createPickHologram(uuid, box);
             p.sendMessage(plugin.getLang().get(p, "ranked.boxedWait"));
         }
     }
 
-    private void buildCage(UUID uuid, Location center) {
+    private void placeBoxSchematic(UUID uuid, Location box) {
+        placeBoxSchematic(uuid, box, resolvePlayerBoxSchematic(uuid));
+    }
+
+    private void placeBoxSchematic(UUID uuid, Location box, String schematic) {
+        removeCage(uuid);
+        boolean placed = pasteOrientedBox(uuid, box, schematic);
+        if (!placed) {
+            // restore any partial capture from failed attempt
+            removeCage(uuid);
+            String def = getConfig().getString("pickLobby.defaultBoxSchematic", "box_default.schematic");
+            if (schematic != null && !schematic.equalsIgnoreCase(def)) {
+                placed = pasteOrientedBox(uuid, box, def);
+            }
+        }
+        if (!placed) {
+            removeCage(uuid);
+            plugin.getLogger().warning("[Ranked] No se pudo colocar la caja para " + uuid + " (schematic=" + schematic + "). No se bloquea el movimiento.");
+        }
+    }
+
+    private boolean pasteOrientedBox(UUID uuid, Location box, String schematicName) {
+        if (schematicName == null || schematicName.isEmpty() || box == null || box.getWorld() == null) return false;
+        List<BlockState> saved = new ArrayList<>();
+        try {
+            File file = new File(Bukkit.getWorldContainer() + "/plugins/WorldEdit/schematics", schematicName);
+            if (!file.exists()) {
+                plugin.getLogger().warning("[Ranked] Box schematic not found: " + file.getPath());
+                return false;
+            }
+            CuboidClipboard cc = CuboidClipboard.loadSchematic(file);
+
+            // Find [RANKED] marker sign to know which way the box front faces in the schematic.
+            Integer schematicFront = findRankedSignDirection(cc);
+            Integer targetFront = yawToCardinal(box.getYaw());
+            if (schematicFront != null && targetFront != null) {
+                int rotations = rotationSteps(schematicFront, targetFront);
+                for (int i = 0; i < rotations; i++) {
+                    cc.rotate2D(90);
+                }
+            }
+
+            // Save current blocks for cleanup, then paste.
+            saved = captureClipboardRegion(box, cc);
+            boxBlocks.put(uuid, saved);
+
+            EditSession es = WorldEdit.getInstance().getEditSessionFactory()
+                    .getEditSession(new BukkitWorld(box.getWorld()), Integer.MAX_VALUE);
+            Vector pasteOrigin = new Vector(box.getBlockX(), box.getBlockY(), box.getBlockZ());
+            cc.paste(es, pasteOrigin, false);
+            es.flushQueue();
+            updateBoxSignForPlayer(uuid, box, cc);
+            return true;
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[Ranked] Could not paste box schematic '" + schematicName + "': " + t.getMessage());
+            // Restore captured states if we failed after capture.
+            if (!saved.isEmpty()) {
+                try {
+                    for (BlockState st : saved) {
+                        st.update(true, false);
+                    }
+                } catch (Throwable ignored) {
+                }
+                boxBlocks.remove(uuid);
+            }
+            return false;
+        }
+    }
+
+    private List<BlockState> captureClipboardRegion(Location origin, CuboidClipboard cc) {
+        List<BlockState> saved = new ArrayList<>();
+        try {
+            Vector off = cc.getOffset();
+            Vector size = cc.getSize();
+            int minX = origin.getBlockX() + off.getBlockX();
+            int minY = origin.getBlockY() + off.getBlockY();
+            int minZ = origin.getBlockZ() + off.getBlockZ();
+            for (int x = 0; x < size.getBlockX(); x++) {
+                for (int y = 0; y < size.getBlockY(); y++) {
+                    for (int z = 0; z < size.getBlockZ(); z++) {
+                        Block b = origin.getWorld().getBlockAt(minX + x, minY + y, minZ + z);
+                        saved.add(b.getState());
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return saved;
+    }
+
+    /**
+     * Returns facing direction of [RANKED] sign: 2=NORTH, 3=SOUTH, 4=WEST, 5=EAST. Null if not found.
+     */
+    private Integer findRankedSignDirection(CuboidClipboard cc) {
+        try {
+            Vector size = cc.getSize();
+            for (int x = 0; x < size.getBlockX(); x++) {
+                for (int y = 0; y < size.getBlockY(); y++) {
+                    for (int z = 0; z < size.getBlockZ(); z++) {
+                        BaseBlock block = cc.getPoint(new Vector(x, y, z));
+                        if (block == null) continue;
+                        int id = block.getId();
+                        // 68 = wall sign, 63 = standing sign (legacy 1.8 ids)
+                        if (id != 68 && id != 63) continue;
+                        if (!isRankedSign(block)) continue;
+                        int data = block.getData() & 0xF;
+                        if (id == 68) {
+                            // wall sign data is already cardinal facing
+                            if (data >= 2 && data <= 5) return data;
+                        } else {
+                            // standing sign: convert rotation to nearest cardinal
+                            return standingSignToCardinal(data);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private boolean isRankedSign(BaseBlock block) {
+        try {
+            if (!block.hasNbtData()) return false;
+            com.sk89q.jnbt.CompoundTag nbt = block.getNbtData();
+            if (nbt == null) return false;
+            java.util.Map<String, com.sk89q.jnbt.Tag> values = nbt.getValue();
+            if (values == null) return false;
+            com.sk89q.jnbt.Tag t1 = values.get("Text1");
+            if (t1 == null) return false;
+            String line1 = String.valueOf(t1.getValue());
+            if (line1 == null) return false;
+            // Normalize JSON/text formats: "\"[RANKED]\"", "{\"text\":\"[RANKED]\"}", "[RANKED]"
+            String clean = ChatColor.stripColor(line1).replace("\"", "").trim();
+            if (clean.equalsIgnoreCase("[RANKED]")) return true;
+            // handle JSON {"text":"[RANKED]"} style stripped loosely
+            clean = line1.replaceAll("(?i)\\{.*?text\\s*:\\s*\"?\\[RANKED\\]\"?.*?\\}", "[RANKED]");
+            clean = ChatColor.stripColor(clean).replace("\"", "").trim();
+            return clean.equalsIgnoreCase("[RANKED]") || clean.toUpperCase().contains("[RANKED]");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private int standingSignToCardinal(int data) {
+        // 0=south,4=west,8=north,12=east (approx in 1.8 standing sign)
+        if (data >= 12 || data <= 3) return 3; // south
+        if (data <= 7) return 4; // west
+        if (data <= 11) return 2; // north
+        return 5; // east
+    }
+
+    private Integer yawToCardinal(float yaw) {
+        float rot = yaw % 360f;
+        if (rot < 0) rot += 360f;
+        // Bukkit: 0=south, 90=west, 180=north, 270=east
+        if (rot >= 315 || rot < 45) return 3; // south
+        if (rot >= 45 && rot < 135) return 4; // west
+        if (rot >= 135 && rot < 225) return 2; // north
+        if (rot >= 225 && rot < 315) return 5; // east
+        return 3;
+    }
+
+    private int rotationSteps(int fromCardinal, int toCardinal) {
+        // clockwise order: SOUTH(3) -> WEST(4) -> NORTH(2) -> EAST(5)
+        java.util.List<Integer> order = java.util.Arrays.asList(3, 4, 2, 5);
+        int fromIdx = order.indexOf(fromCardinal);
+        int toIdx = order.indexOf(toCardinal);
+        if (fromIdx < 0 || toIdx < 0) return 0;
+        int steps = (toIdx - fromIdx) % 4;
+        if (steps < 0) steps += 4;
+        return steps;
+    }
+
+    private void buildLegacyCage(UUID uuid, Location center) {
         removeCage(uuid);
         List<BlockState> saved = new ArrayList<>();
         int cx = center.getBlockX();
@@ -1321,6 +1685,7 @@ public class RankedManager {
         boxedPlayers.remove(uuid);
         boxLocations.remove(uuid);
         removePickHologram(uuid);
+        removeBoxSign(uuid);
         removeCage(uuid);
         Player p = Bukkit.getPlayer(uuid);
         if (p != null) {
@@ -1344,6 +1709,100 @@ public class RankedManager {
         for (org.bukkit.entity.ArmorStand as : list) {
             if (as != null && !as.isDead()) as.remove();
         }
+    }
+
+    private String boxSignKey(Location loc) {
+        if (loc == null || loc.getWorld() == null) return null;
+        return loc.getWorld().getName() + ":" + loc.getBlockX() + ":" + loc.getBlockY() + ":" + loc.getBlockZ();
+    }
+
+    private void removeBoxSign(UUID uuid) {
+        if (uuid == null) return;
+        boxSigns.entrySet().removeIf(e -> uuid.equals(e.getValue()));
+    }
+
+    public UUID getBoxedPlayerBySign(Location loc) {
+        String key = boxSignKey(loc);
+        return key == null ? null : boxSigns.get(key);
+    }
+
+    public void handleBoxSignPick(Player captain, Location signLoc) {
+        if (captain == null || signLoc == null) return;
+        if (phase != RankedPhase.PICKING) {
+            captain.sendMessage(plugin.getLang().get(captain, "ranked.noPickNow"));
+            return;
+        }
+        int idx = captains.indexOf(captain.getUniqueId());
+        if (idx == -1 || idx != pickTurn) {
+            captain.sendMessage(plugin.getLang().get(captain, "ranked.notYourPickTurn"));
+            return;
+        }
+        UUID target = getBoxedPlayerBySign(signLoc);
+        if (target == null || !matchPlayers.contains(target) || captains.contains(target) || isPicked(target)) {
+            captain.sendMessage(plugin.getLang().get(captain, "ranked.pickInvalid"));
+            return;
+        }
+        assignPickedPlayer(captain.getUniqueId(), target);
+    }
+
+    private void updateBoxSignForPlayer(UUID uuid, Location origin, CuboidClipboard cc) {
+        try {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p == null || origin == null || origin.getWorld() == null || cc == null) return;
+            Vector off = cc.getOffset();
+            Vector size = cc.getSize();
+            int minX = origin.getBlockX() + off.getBlockX();
+            int minY = origin.getBlockY() + off.getBlockY();
+            int minZ = origin.getBlockZ() + off.getBlockZ();
+
+            org.bukkit.block.Block found = null;
+            for (int x = 0; x < size.getBlockX(); x++) {
+                for (int y = 0; y < size.getBlockY(); y++) {
+                    for (int z = 0; z < size.getBlockZ(); z++) {
+                        org.bukkit.block.Block b = origin.getWorld().getBlockAt(minX + x, minY + y, minZ + z);
+                        if (!(b.getState() instanceof org.bukkit.block.Sign)) continue;
+                        org.bukkit.block.Sign s = (org.bukkit.block.Sign) b.getState();
+                        String l1 = s.getLine(0);
+                        if (l1 != null && ChatColor.stripColor(l1).toUpperCase().contains("[RANKED]")) {
+                            found = b;
+                            break;
+                        }
+                        if (found == null) found = b; // fallback to first sign
+                    }
+                    if (found != null && ((org.bukkit.block.Sign) found.getState()).getLine(0) != null
+                            && ChatColor.stripColor(((org.bukkit.block.Sign) found.getState()).getLine(0)).toUpperCase().contains("[RANKED]")) {
+                        break;
+                    }
+                }
+                if (found != null && ((org.bukkit.block.Sign) found.getState()).getLine(0) != null
+                        && ChatColor.stripColor(((org.bukkit.block.Sign) found.getState()).getLine(0)).toUpperCase().contains("[RANKED]")) {
+                    break;
+                }
+            }
+
+            if (found == null) return;
+            org.bukkit.block.Sign sign = (org.bukkit.block.Sign) found.getState();
+            io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
+            int elo = ctw != null ? ctw.getRankedElo() : 1000;
+            int wins = ctw != null ? ctw.getRankedWins() : 0;
+            int losses = ctw != null ? ctw.getRankedLosses() : 0;
+
+            String rank = getRankName(elo);
+            sign.setLine(0, ChatColor.DARK_AQUA + trimSign(p.getName()));
+            sign.setLine(1, ChatColor.YELLOW + trimSign(rank));
+            sign.setLine(2, ChatColor.GRAY + "ELO: " + ChatColor.WHITE + elo);
+            sign.setLine(3, ChatColor.GREEN + "W:" + wins + ChatColor.RED + " L:" + losses);
+            sign.update(true, false);
+
+            removeBoxSign(uuid);
+            boxSigns.put(boxSignKey(found.getLocation()), uuid);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String trimSign(String s) {
+        if (s == null) return "";
+        return s.length() > 16 ? s.substring(0, 16) : s;
     }
 
     private void createPickHologram(UUID uuid, Location box) {
@@ -1380,6 +1839,7 @@ public class RankedManager {
     }
     public void clearBoxes() {
         clearPickHolograms();
+        boxSigns.clear();
         for (UUID uuid : new ArrayList<>(boxBlocks.keySet())) {
             removeCage(uuid);
         }

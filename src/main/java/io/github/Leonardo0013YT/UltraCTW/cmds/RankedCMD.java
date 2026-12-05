@@ -188,6 +188,34 @@ public class RankedCMD implements CommandExecutor {
                     p.sendMessage(plugin.getLang().get(p, "ranked.revertUsage"));
                 }
                 break;
+            case "testmode":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                if (args.length < 2) {
+                    p.sendMessage("§cUso: /ranked testmode <enable|disable>");
+                    return true;
+                }
+                if (args[1].equalsIgnoreCase("enable") || args[1].equalsIgnoreCase("on")) {
+                    rm.setTestMode(true);
+                    p.sendMessage("§a[Ranked] TestMode activado. Puedes iniciar ranked con 1 jugador para probar cajas.");
+                    rm.checkQueueStartPublic();
+                } else if (args[1].equalsIgnoreCase("disable") || args[1].equalsIgnoreCase("off")) {
+                    rm.setTestMode(false);
+                    p.sendMessage("§c[Ranked] TestMode desactivado.");
+                } else {
+                    p.sendMessage("§cUso: /ranked testmode <enable|disable>");
+                }
+                break;
+            case "stop":
+                if (!p.hasPermission("ctw.admin")) {
+                    p.sendMessage(plugin.getLang().get(p, "messages.noPermission"));
+                    return true;
+                }
+                rm.forceStop();
+                p.sendMessage("§a[Ranked] Ranked detenida, cajas limpiadas y jugadores enviados al lobby. Ya puedes iniciar otra ranked.");
+                break;
             default:
                 sendHelp(p);
                 break;

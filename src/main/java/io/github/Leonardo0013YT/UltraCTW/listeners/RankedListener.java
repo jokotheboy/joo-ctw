@@ -44,18 +44,6 @@ public class RankedListener implements Listener {
                 }
             }
         }
-        if (!plugin.getRankedManager().isBoxed(p.getUniqueId())) return;
-        Location from = e.getFrom();
-        Location to = e.getTo();
-        if (to == null) return;
-        if (from.getBlockX() != to.getBlockX() || from.getBlockY() != to.getBlockY() || from.getBlockZ() != to.getBlockZ()) {
-            Location box = plugin.getRankedManager().getBoxLocation(p.getUniqueId());
-            if (box != null) {
-                e.setTo(box.clone().add(0, 1, 0).setDirection(to.getDirection()));
-            } else {
-                e.setTo(from);
-            }
-        }
     }
 
     @EventHandler
@@ -115,6 +103,20 @@ public class RankedListener implements Listener {
     public void onInteract(PlayerInteractEvent e) {
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Player p = e.getPlayer();
+
+        // Click on ranked box sign to pick the player inside that box.
+        if (e.getAction() == Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null && plugin.getRankedManager() != null) {
+            org.bukkit.block.Block b = e.getClickedBlock();
+            if (b.getState() instanceof org.bukkit.block.Sign) {
+                java.util.UUID target = plugin.getRankedManager().getBoxedPlayerBySign(b.getLocation());
+                if (target != null) {
+                    e.setCancelled(true);
+                    plugin.getRankedManager().handleBoxSignPick(p, b.getLocation());
+                    return;
+                }
+            }
+        }
+
         ItemStack item = e.getItem();
         if (item == null || !item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
         String name = ChatColor.stripColor(item.getItemMeta().getDisplayName());
