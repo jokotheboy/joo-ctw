@@ -35,7 +35,7 @@ public interface IDatabase {
 
     void createPlayer(UUID uuid, String name, CTWPlayer ctw);
     void insertMatchStatsBatch(List<MatchStat> stats);
-    int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season);
+    int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season, Integer teamSize);
     void loadPlayer(Player p);
 
     void savePlayer(UUID uuid, boolean sync);

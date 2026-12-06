@@ -584,6 +584,8 @@ public void reset() {
         Team team2 = teamsList.get(1);
 
         String season = (plugin.getRankedManager() != null) ? plugin.getRankedManager().getSeason() : "S1";
+        boolean rankedMatch = plugin.getRankedManager() != null && plugin.getRankedManager().isRankedGame(this);
+        Integer teamSize = rankedMatch ? Integer.valueOf(getTeamSize()) : null;
         int matchId = plugin.getDb().createMatch(
                 this.getName(),
                 ChatColor.stripColor(team1.getName()),
@@ -591,7 +593,8 @@ public void reset() {
                 ChatColor.stripColor(team.getName()),
                 this.getTime(),
                 Utils.getMode(),
-                season
+                season,
+                teamSize
         );
         List<MatchStat> stats = new ArrayList<>();
 
@@ -763,7 +766,6 @@ public void reset() {
 
         Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, this::reset, 20 * 30); // reset después de 11 segundos
 
-        boolean rankedMatch = plugin.getRankedManager() != null && plugin.getRankedManager().isRankedGame(this);
         if (!rankedMatch) {
             ItemStack pick = createMapVote();
             for (Player on : back) {

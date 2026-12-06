@@ -19,6 +19,7 @@ import java.io.IOException;
 public class KitMenuListener implements Listener {
 
     private final UltraCTW plugin;
+    private final java.util.Set<java.util.UUID> carryingFromGui = new java.util.HashSet<>();
 
     public KitMenuListener(UltraCTW plugin) {
         this.plugin = plugin;
@@ -45,7 +46,13 @@ public class KitMenuListener implements Listener {
             return;
         }
 
-        // Block double click to avoid pulling blocked items.
+        // Block number keys completely (prevents moving items with keyboard numbers).
+        if (e.getClick() == ClickType.NUMBER_KEY) {
+            e.setCancelled(true);
+            return;
+        }
+
+        // Block double click to avoid pulling/duplicating items.
         if (e.getClick() == ClickType.DOUBLE_CLICK) {
             e.setCancelled(true);
             return;
@@ -59,6 +66,23 @@ public class KitMenuListener implements Listener {
                     p.closeInventory();
                     new io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD(plugin).openJoinMenu(p);
                 } else if (raw == 48) {
+                    ItemStack cursor = e.getView().getCursor();
+                    if (cursor != null && cursor.getType() != Material.AIR) {
+                        // Try to return held item to GUI before saving.
+                        ItemStack moving = cursor.clone();
+                        boolean placed = moveToEditableArea(top, moving);
+                        if (placed || moving.getAmount() <= 0) {
+                            e.getView().setCursor(null);
+                            carryingFromGui.remove(p.getUniqueId());
+                        } else {
+                            // partially placed; keep remainder on cursor
+                            e.getView().setCursor(moving);
+                            p.sendMessage(ChatColor.RED + "No hay espacio para el item en mano. Colocalo antes de guardar.");
+                            return;
+                        }
+                    } else {
+                        carryingFromGui.remove(p.getUniqueId());
+                    }
                     saveKit(p, top);
                 } else if (raw == 49) {
                     p.closeInventory();
@@ -76,36 +100,36 @@ public class KitMenuListener implements Listener {
                 e.setCancelled(true);
                 return;
             }
-            // Block number-key swaps to prevent swapping menu items into real inventory.
-            if (e.getClick() == ClickType.NUMBER_KEY) {
-                e.setCancelled(true);
-                return;
-            }
-            // Block drop keys from GUI.
-            if (e.getClick() == ClickType.DROP || e.getClick() == ClickType.CONTROL_DROP) {
-                e.setCancelled(true);
-                return;
-            }
-            // Allow normal left/right/middle click pickups/placements within editable area.
-            return;
-        }
 
-        // Bottom inventory click (player inventory)
-        // Prevent shift-click from injecting into blocked top slots.
-        if (e.isShiftClick()) {
-            e.setCancelled(true);
+            ItemStack cursor = e.getCursor();
             ItemStack current = e.getCurrentItem();
-            if (current == null || current.getType() == Material.AIR) return;
+            boolean cursorEmpty = cursor == null || cursor.getType() == Material.AIR;
+            boolean slotEmpty = current == null || current.getType() == Material.AIR;
 
-            // Try to place into editable area (0-35) only.
-            if (moveToEditableArea(top, current)) {
-                e.setCurrentItem(null);
+            // Do not allow placing items that came from player's real inventory into the GUI.
+            if (!cursorEmpty && !carryingFromGui.contains(p.getUniqueId())) {
+                e.setCancelled(true);
+                return;
             }
+
+            // Track cursor state to prevent GUI item leaking on close.
+            if (cursorEmpty && !slotEmpty) {
+                carryingFromGui.add(p.getUniqueId()); // picked up from GUI
+            } else if (!cursorEmpty) {
+                // placing or swapping: if placing into empty slot, cursor becomes empty
+                if (slotEmpty) {
+                    carryingFromGui.remove(p.getUniqueId());
+                } else {
+                    carryingFromGui.add(p.getUniqueId()); // swapped, still carrying GUI-origin item
+                }
+            }
+            // Allow normal left/right click pickups/placements within editable area.
             return;
         }
 
-        // Normal clicks in bottom inventory are allowed (player manages their own inv while menu open? no, this is GUI)
-        // But we must not let them drop/take in weird ways; default is fine as it affects player inv only.
+        // Bottom inventory click (player inventory): block interactions to prevent taking/moving
+        // real inventory items into the kit GUI.
+        e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -124,6 +148,28 @@ public class KitMenuListener implements Listener {
             }
         }
         // Drags inside 0-35 (and/or bottom inventory) are allowed.
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onClose(org.bukkit.event.inventory.InventoryCloseEvent e) {
+        if (!(e.getPlayer() instanceof Player)) return;
+        if (!isKitMenu(e.getView().getTopInventory())) return;
+        Player p = (Player) e.getPlayer();
+        boolean wasCarryingGuiItem = carryingFromGui.remove(p.getUniqueId());
+        ItemStack cursor = e.getView().getCursor();
+        if (wasCarryingGuiItem && cursor != null && cursor.getType() != Material.AIR) {
+            // Item came from the virtual GUI: clear it to prevent duplication.
+            e.getView().setCursor(null);
+            org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                if (p.isOnline()) {
+                    ItemStack c = p.getItemOnCursor();
+                    if (c != null && c.getType() != Material.AIR) {
+                        p.setItemOnCursor(new ItemStack(Material.AIR));
+                    }
+                }
+            });
+        }
+        // If cursor item came from player's real inventory, let Bukkit return it normally.
     }
 
     private void saveKit(Player p, Inventory top) {

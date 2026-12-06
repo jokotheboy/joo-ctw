@@ -42,6 +42,7 @@ public class MySQLDatabase implements IDatabase {
                     "Mode VARCHAR(32), " +
                     "Season VARCHAR(16) DEFAULT 'S1', " +
                     "Reverted BOOLEAN DEFAULT FALSE, " +
+                    "TeamSize INT NULL, " +
                     "EndDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
                     ");";
 
@@ -140,14 +141,14 @@ public class MySQLDatabase implements IDatabase {
     }
 
     @Override
-    public int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season) {
+    public int createMatch(String map, String team1, String team2, String winner, long duration, String mode, String season, Integer teamSize) {
 
         try {
             Connection connection = getConnection();
 
             String sql = "INSERT INTO UltraCTW_MATCHES " +
-                    "(Map, Team1, Team2, Winner, Duration, Mode, Season) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                    "(Map, Team1, Team2, Winner, Duration, Mode, Season, TeamSize) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
             PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
 
@@ -158,6 +159,11 @@ public class MySQLDatabase implements IDatabase {
             ps.setLong(5, duration);
             ps.setString(6, mode);
             ps.setString(7, season == null ? "S1" : season);
+            if (teamSize == null) {
+                ps.setNull(8, java.sql.Types.INTEGER);
+            } else {
+                ps.setInt(8, teamSize);
+            }
 
             ps.executeUpdate();
 
@@ -895,6 +901,7 @@ public class MySQLDatabase implements IDatabase {
             st.executeUpdate(CREATE_DISCORD_LINKS);
             try { st.executeUpdate("ALTER TABLE UltraCTW_MATCHES ADD COLUMN Season VARCHAR(16) DEFAULT 'S1'"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_MATCHES ADD COLUMN Reverted BOOLEAN DEFAULT FALSE"); } catch (SQLException ignored) {}
+            try { st.executeUpdate("ALTER TABLE UltraCTW_MATCHES ADD COLUMN TeamSize INT NULL"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedElo INT DEFAULT 1000"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedWins INT DEFAULT 0"); } catch (SQLException ignored) {}
             try { st.executeUpdate("ALTER TABLE UltraCTW_PD ADD COLUMN RankedLosses INT DEFAULT 0"); } catch (SQLException ignored) {}
