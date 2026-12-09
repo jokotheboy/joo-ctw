@@ -1,6 +1,14 @@
 enabled: false
 teamSize: 5
 season: "S1"
+economy:
+  # Coins base de las partidas ranked. El multiplicador se aplica después.
+  coins:
+    kill: 2
+    defense: 2
+    capture: 5
+    played: 0
+    win: 10
 queue:
   countdownSeconds: 10
   minPlayers: 10
@@ -17,7 +25,12 @@ discord:
   guildId: "GUILD_ID"
   queueChannelId: "QUEUE_VOICE_CHANNEL_ID"
   waitingRoomChannelId: "WAITING_ROOM_VOICE_CHANNEL_ID"
+  # Si se deja vacío, los canales temporales usan la categoría de la cola.
+  teamVoiceCategoryId: ""
   announcementsChannelId: "TEXT_CHANNEL_ID"
+  # URLs directas a imágenes públicas. La clave es el nombre del mapa.
+  mapImages: {}
+  defaultMapImage: ""
   playerLinks: {}
 stats:
   saveAsRanked: true

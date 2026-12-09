@@ -186,6 +186,7 @@ public class GameNoState implements Game {
         inGame.remove(p);
         if (gamePlayer.containsKey(p)) {
             GamePlayer gp = gamePlayer.get(p);
+            plugin.getRankedManager().saveDepartingStats(this, p, gp);
             gp.reset();
             gamePlayer.remove(p);
         }
@@ -383,6 +384,7 @@ public void reset() {
             }
             if (starting == 0) {
                 setState(State.GAME);
+                plugin.getRankedManager().onGameStarted(this);
                 File scrimFile = new File(plugin.getDataFolder(), "scrim.yml");
                 FileConfiguration scrimConfig = YamlConfiguration.loadConfiguration(scrimFile);
                 boolean scrimEnabled = scrimConfig.getBoolean("enabled");
@@ -585,7 +587,7 @@ public void reset() {
 
         String season = (plugin.getRankedManager() != null) ? plugin.getRankedManager().getSeason() : "S1";
         boolean rankedMatch = plugin.getRankedManager() != null && plugin.getRankedManager().isRankedGame(this);
-        Integer teamSize = rankedMatch ? Integer.valueOf(getTeamSize()) : null;
+        Integer teamSize = rankedMatch ? plugin.getRankedManager().getRankedTeamSize() : null;
         int matchId = plugin.getDb().createMatch(
                 this.getName(),
                 ChatColor.stripColor(team1.getName()),
@@ -1099,6 +1101,8 @@ public void reset() {
         if (gamePlayer.containsKey(p)) {
             GamePlayer gp = gamePlayer.get(p);
             gp.setKills(gp.getKills() + 1);
+            plugin.getRankedManager().rewardAction(this, p,
+                    io.github.Leonardo0013YT.UltraCTW.managers.RankedProgress.Action.KILL);
             gp.addCoins(plugin.getCm().getCoinsKill());
             CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
             ctw.setXp(ctw.getXp() + plugin.getCm().getXpKill());
@@ -1135,6 +1139,8 @@ public void reset() {
         if (gamePlayer.containsKey(p)) {
             GamePlayer gp = gamePlayer.get(p);
             gp.setDefenses(gp.getDefenses() + 1);
+            plugin.getRankedManager().rewardAction(this, p,
+                    io.github.Leonardo0013YT.UltraCTW.managers.RankedProgress.Action.DEFENSE);
             if(Utils.isScrimEnabled() && Utils.isSaveStats()){
             CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
             ctw.setDefenses(ctw.getDefenses() + 1);

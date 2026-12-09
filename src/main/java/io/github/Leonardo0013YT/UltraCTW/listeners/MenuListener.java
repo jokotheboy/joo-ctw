@@ -1,5 +1,7 @@
 package io.github.Leonardo0013YT.UltraCTW.listeners;
 
+import io.github.Leonardo0013YT.UltraCTW.inventories.RankedPassMenu;
+
 import io.github.Leonardo0013YT.UltraCTW.UltraCTW;
 import io.github.Leonardo0013YT.UltraCTW.managers.RankedManager;
 import io.github.Leonardo0013YT.UltraCTW.cosmetics.killeffects.UltraKillEffect;
@@ -47,6 +49,25 @@ public class MenuListener implements Listener {
 
     @EventHandler
     public void onMenu(InventoryClickEvent e) {
+        if (e.getView().getTopInventory().getHolder() instanceof RankedPassMenu) {
+            e.setCancelled(true);
+            if (!(e.getWhoClicked() instanceof Player)
+                    || e.getClick() != org.bukkit.event.inventory.ClickType.LEFT) return;
+            Player player = (Player) e.getWhoClicked();
+            RankedPassMenu menu = (RankedPassMenu) e.getView().getTopInventory().getHolder();
+            int slot = e.getRawSlot();
+            org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.getOpenInventory().getTopInventory().getHolder() == menu) {
+                    menu.click(player, slot, plugin.getRankedManager().getProgress());
+                }
+            });
+            return;
+        }
+        if (e.getView().getTopInventory().getHolder() instanceof RankedBoxesMenu) {
+            e.setCancelled(true);
+            clickRankedBoxes(e, (RankedBoxesMenu) e.getView().getTopInventory().getHolder());
+            return;
+        }
         if (e.getSlotType().equals(InventoryType.SlotType.OUTSIDE) || e.getCurrentItem() == null || e.getCurrentItem().getType().equals(Material.AIR)) {
             return;
         }
@@ -137,43 +158,12 @@ public class MenuListener implements Listener {
             openRankedArenas(p);
             return;
         }
-        if (e.getView().getTitle().equals("Ranked Boxes")) {
-            e.setCancelled(true);
-            String dn = item.hasItemMeta() && item.getItemMeta().hasDisplayName() ? ChatColor.stripColor(item.getItemMeta().getDisplayName()) : "";
-            if (dn.equalsIgnoreCase("Volver")) {
-                new io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD(plugin).openJoinMenu(p);
-                return;
-            }
-            RankedManager rm = plugin.getRankedManager();
-            if (rm == null) return;
-            if (!item.hasItemMeta() || !item.getItemMeta().hasLore()) return;
-            String id = null;
-            for (String l : item.getItemMeta().getLore()) {
-                String s = ChatColor.stripColor(l);
-                if (s.startsWith("ID: ")) {
-                    id = s.substring(4).trim();
-                    break;
-                }
-            }
-            if (id == null || id.isEmpty()) return;
-            org.bukkit.configuration.file.FileConfiguration cfg = rm.getRankedBoxesConfig();
-            if (!cfg.isConfigurationSection("definitions." + id)) return;
-            String perm = cfg.getString("definitions." + id + ".permission", "none");
-            if (!rm.canUseBox(p, perm)) {
-                p.sendMessage(ChatColor.RED + "No tienes permiso para usar esta caja.");
-                return;
-            }
-            rm.setPlayerBoxSelection(p.getUniqueId(), id);
-            p.sendMessage(ChatColor.GREEN + "Caja seleccionada: " + ChatColor.YELLOW + cfg.getString("definitions." + id + ".name", id));
-            openRankedBoxes(p);
-            return;
-        }
         if (e.getView().getTitle().equals(io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD.MENU_TITLE)) {
             e.setCancelled(true);
             if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return;
             String dn = ChatColor.stripColor(item.getItemMeta().getDisplayName());
             if (dn.equalsIgnoreCase("Ranked Menu")) {
-                openRankedBoxes(p);
+                openRankedBoxes(plugin, p);
                 return;
             }
             if (dn.equalsIgnoreCase("Kit Edit")) {
@@ -1144,54 +1134,176 @@ public class MenuListener implements Listener {
         p.openInventory(inv);
     }
 
-    public void openRankedBoxes(Player p) {
-        RankedManager rm = plugin.getRankedManager();
-        if (rm == null) return;
-        org.bukkit.configuration.file.FileConfiguration cfg = rm.getRankedBoxesConfig();
-        org.bukkit.inventory.Inventory inv = org.bukkit.Bukkit.createInventory(null, 54, "Ranked Boxes");
-        String selected = rm.getPlayerBoxSelection(p.getUniqueId());
-        if (cfg.isConfigurationSection("definitions")) {
-            for (String id : cfg.getConfigurationSection("definitions").getKeys(false)) {
-                String path = "definitions." + id + ".";
-                String name = cfg.getString(path + "name", "Box " + id);
-                String perm = cfg.getString(path + "permission", "none");
-                String itemName = cfg.getString(path + "item", "CHEST");
-                boolean canUse = rm.canUseBox(p, perm);
-                boolean isSelected = selected != null && selected.equals(id);
+    private static final class RankedBoxesMenu implements org.bukkit.inventory.InventoryHolder {
+        private static final int DEFAULT_BOX = 4;
+        private static final int[] BOX_SLOTS = {
+                11, 12, 13, 14, 15,
+                20, 21, 22, 23, 24,
+                29, 30, 31, 32, 33,
+                38, 39, 40, 41, 42
+        };
+        private static final int PREVIOUS = 45;
+        private static final int BACK = 47;
+        private static final int CLOSE = 49;
+        private static final int PASS = 51;
+        private static final int NEXT = 53;
 
-                org.bukkit.Material mat = org.bukkit.Material.matchMaterial(itemName);
-                if (mat == null) mat = org.bukkit.Material.CHEST;
-                if (!canUse) mat = org.bukkit.Material.BARRIER;
+        private final int page;
+        private final java.util.List<String> ids;
+        private final org.bukkit.inventory.Inventory inventory;
+        private final boolean hasNext;
 
-                org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(mat);
-                org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
-                meta.setDisplayName((isSelected ? ChatColor.GREEN : (canUse ? ChatColor.YELLOW : ChatColor.RED)) + name);
-                java.util.List<String> lore = new java.util.ArrayList<>();
-                lore.add(ChatColor.GRAY + "ID: " + ChatColor.WHITE + id);
-                lore.add(canUse ? ChatColor.GREEN + "Permiso: OK" : ChatColor.RED + "Sin permiso");
-                if (isSelected) {
-                    lore.add(ChatColor.GOLD + "Seleccionada");
-                } else if (canUse) {
-                    lore.add(ChatColor.GRAY + "Click para seleccionar");
-                } else {
-                    lore.add(ChatColor.DARK_RED + "No puedes seleccionar esta caja");
-                }
-                meta.setLore(lore);
-                if (isSelected) {
-                    meta.addEnchant(org.bukkit.enchantments.Enchantment.DURABILITY, 1, true);
-                    meta.addItemFlags(org.bukkit.inventory.ItemFlag.HIDE_ENCHANTS);
-                }
-                it.setItemMeta(meta);
-                inv.addItem(it);
-            }
+        private RankedBoxesMenu(int page, java.util.List<String> ids, boolean hasNext) {
+            this.page = page;
+            this.ids = ids;
+            this.hasNext = hasNext;
+            inventory = org.bukkit.Bukkit.createInventory(this, 54, "Ranked Boxes");
         }
-        org.bukkit.inventory.ItemStack back = new org.bukkit.inventory.ItemStack(org.bukkit.Material.ARROW);
-        org.bukkit.inventory.meta.ItemMeta backMeta = back.getItemMeta();
-        backMeta.setDisplayName(ChatColor.RED + "Volver");
-        backMeta.setLore(java.util.Arrays.asList(ChatColor.GRAY + "Volver al menu"));
-        back.setItemMeta(backMeta);
-        inv.setItem(49, back);
-        p.openInventory(inv);
+
+        @Override
+        public org.bukkit.inventory.Inventory getInventory() {
+            return inventory;
+        }
     }
 
+    @EventHandler
+    public void onRankedMenuDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        org.bukkit.inventory.InventoryHolder holder = event.getView().getTopInventory().getHolder();
+        if (holder instanceof RankedBoxesMenu || holder instanceof RankedPassMenu) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void clickRankedBoxes(InventoryClickEvent event, RankedBoxesMenu menu) {
+        int slot = event.getRawSlot();
+        if (!(event.getWhoClicked() instanceof Player) || slot < 0 || slot >= 54) return;
+        if (event.getClick() != org.bukkit.event.inventory.ClickType.LEFT) return;
+        Player player = (Player) event.getWhoClicked();
+        // Bukkit requires inventory changes to run after the click transaction.
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.getOpenInventory().getTopInventory().getHolder() != menu) return;
+            if (slot == RankedBoxesMenu.DEFAULT_BOX && menu.page == 0) {
+                plugin.getRankedManager().selectDefaultBox(player);
+                openRankedBoxes(plugin, player, 0);
+                return;
+            }
+            if (slot == RankedBoxesMenu.CLOSE) {
+                player.closeInventory();
+                return;
+            }
+            if (slot == RankedBoxesMenu.BACK) {
+                new io.github.Leonardo0013YT.UltraCTW.cmds.JoinCMD(plugin).openJoinMenu(player);
+                return;
+            }
+            if (slot == RankedBoxesMenu.PASS) {
+                plugin.getRankedManager().getProgress().openPass(player);
+                return;
+            }
+            if (slot == RankedBoxesMenu.PREVIOUS && menu.page > 0) {
+                openRankedBoxes(plugin, player, menu.page - 1);
+                return;
+            }
+            if (slot == RankedBoxesMenu.NEXT && menu.hasNext) {
+                openRankedBoxes(plugin, player, menu.page + 1);
+                return;
+            }
+            for (int index = 0; index < menu.ids.size(); index++) {
+                if (slot != RankedBoxesMenu.BOX_SLOTS[index]) continue;
+                String id = menu.ids.get(index);
+                RankedManager ranked = plugin.getRankedManager();
+                org.bukkit.configuration.ConfigurationSection box = ranked.getBoxDefinition(id);
+                if (box != null && (ranked.canUseBox(player, box, ranked.getProgress().ownedBoxes(player))
+                        || (ranked.canBuyBox(box) && ranked.getProgress().buy(player, id)))) {
+                    ranked.selectBox(player, id);
+                } else if (box != null && !ranked.canBuyBox(box)) {
+                    player.sendMessage(ChatColor.RED + (box.getBoolean("pass-only")
+                            ? "Desbloquea esta caja en /ranked pass." : "Primero debes desbloquear esta caja."));
+                }
+                openRankedBoxes(plugin, player, menu.page);
+                return;
+            }
+        });
+    }
+
+    public static void openRankedBoxes(UltraCTW plugin, Player player) {
+        openRankedBoxes(plugin, player, 0);
+    }
+
+    private static void openRankedBoxes(UltraCTW plugin, Player player, int page) {
+        RankedManager ranked = plugin.getRankedManager();
+        org.bukkit.configuration.file.FileConfiguration config = ranked.getRankedBoxesConfig();
+        org.bukkit.configuration.ConfigurationSection definitions = config.getConfigurationSection("definitions");
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        if (definitions != null) {
+            for (String id : definitions.getKeys(false)) {
+                if (definitions.isConfigurationSection(id)) ids.add(id);
+            }
+        }
+        int pageSize = RankedBoxesMenu.BOX_SLOTS.length;
+        int lastPage = Math.max(0, (ids.size() - 1) / pageSize);
+        int currentPage = Math.min(page, lastPage);
+        int from = currentPage * pageSize;
+        int to = Math.min(from + pageSize, ids.size());
+        RankedBoxesMenu menu = new RankedBoxesMenu(currentPage, ids.subList(from, to), to < ids.size());
+        ItemStack border = rankedBoxItem(Material.STAINED_GLASS_PANE, " ", "");
+        border.setDurability((short) 13);
+        for (int slot = 0; slot < menu.inventory.getSize(); slot++) {
+            if (slot < 9 || slot >= 45 || slot % 9 <= 1 || slot % 9 >= 7) {
+                menu.inventory.setItem(slot, border);
+            }
+        }
+        java.util.List<String> owned = ranked.getProgress().ownedBoxes(player);
+        String selected = config.getString("players." + player.getUniqueId());
+        Material shopIcon = rankedBoxMaterial(config.getString("menu-icons.purchasable"), Material.GOLD_INGOT);
+        Material passIcon = rankedBoxMaterial(config.getString("menu-icons.pass-only"), Material.ENDER_CHEST);
+        Material lockedIcon = rankedBoxMaterial(config.getString("menu-icons.locked"), Material.BARRIER);
+        if (currentPage == 0) {
+            boolean usingDefault = selected == null || selected.isEmpty();
+            Material defaultIcon = rankedBoxMaterial(config.getString("menu-icons.default"), Material.CHEST);
+            menu.inventory.setItem(RankedBoxesMenu.DEFAULT_BOX, rankedBoxItem(defaultIcon,
+                    ChatColor.GREEN + "Caja predeterminada",
+                    usingDefault ? "Seleccionada" : "Clic izquierdo para seleccionar"));
+        }
+        for (int slot = 0; slot < menu.ids.size(); slot++) {
+            String id = menu.ids.get(slot);
+            org.bukkit.configuration.ConfigurationSection box = definitions.getConfigurationSection(id);
+            boolean accessible = ranked.canUseBox(player, box, owned);
+            Material material = rankedBoxMaterial(box.getString("item"), Material.CHEST);
+            String name = ChatColor.translateAlternateColorCodes('&', box.getString("name", id));
+            String action = accessible ? "Clic izquierdo para seleccionar" : "Caja bloqueada";
+            if (!accessible && ranked.canBuyBox(box)) {
+                material = shopIcon;
+                action = "Clic izquierdo para comprar y equipar por " + box.getLong("price") + " coins ranked";
+            } else if (!accessible && box.getBoolean("pass-only")) {
+                material = passIcon;
+                action = "Desbloquea esta caja en /ranked pass";
+            } else if (!accessible) {
+                material = lockedIcon;
+            }
+            if (accessible && id.equals(selected)) action = "Seleccionada";
+            menu.inventory.setItem(RankedBoxesMenu.BOX_SLOTS[slot], rankedBoxItem(material,
+                    (accessible ? ChatColor.GREEN : ChatColor.YELLOW) + name, action));
+        }
+        String pageInfo = "Página " + (currentPage + 1) + "/" + (lastPage + 1);
+        menu.inventory.setItem(RankedBoxesMenu.BACK, rankedBoxItem(Material.ARROW, ChatColor.YELLOW + "Volver", ""));
+        menu.inventory.setItem(RankedBoxesMenu.CLOSE, rankedBoxItem(Material.BARRIER, ChatColor.RED + "Cerrar", pageInfo));
+        menu.inventory.setItem(RankedBoxesMenu.PASS, rankedBoxItem(Material.BOOK, ChatColor.AQUA + "Pase ranked", ""));
+        if (currentPage > 0) menu.inventory.setItem(RankedBoxesMenu.PREVIOUS, rankedBoxItem(Material.ARROW, "Anterior", ""));
+        if (menu.hasNext) menu.inventory.setItem(RankedBoxesMenu.NEXT, rankedBoxItem(Material.ARROW, "Siguiente", ""));
+        player.openInventory(menu.inventory);
+    }
+
+    private static Material rankedBoxMaterial(String name, Material fallback) {
+        Material material = name == null ? null : Material.matchMaterial(name);
+        return material == null || material == Material.AIR ? fallback : material;
+    }
+
+    private static ItemStack rankedBoxItem(Material material, String name, String lore) {
+        ItemStack item = new ItemStack(material);
+        org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        if (!lore.isEmpty()) meta.setLore(java.util.Collections.singletonList(ChatColor.GRAY + lore));
+        item.setItemMeta(meta);
+        return item;
+    }
 }

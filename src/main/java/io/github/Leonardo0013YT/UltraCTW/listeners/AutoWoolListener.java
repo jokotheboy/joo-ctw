@@ -95,6 +95,10 @@ public class AutoWoolListener implements Listener {
                 team.sendMessage(plugin.getLang().get("messages.placeTeam").replaceAll("<player>", c + player.getName()).replaceAll("<place>", c + plugin.getLang().get("scoreboards.wools.captured")));
 
 
+                if (!team.getCaptured().contains(c)) {
+                    plugin.getRankedManager().rewardAction(game, player,
+                            io.github.Leonardo0013YT.UltraCTW.managers.RankedProgress.Action.CAPTURE);
+                }
                 team.getCaptured().add(c); // Marcar la lana como capturada
 
                 team.sendTitle(plugin.getLang().get("titles.captured.title").replaceAll("<wool>", c + plugin.getLang().get("scoreboards.wools.captured"))

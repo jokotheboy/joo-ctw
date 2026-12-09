@@ -1,0 +1,44 @@
+# El progreso y los reclamos se guardan por temporada de ranked.
+max-level: 50
+xp-per-level: 100
+xp:
+  played: 40
+  kill: 10
+  defense: 10
+  capture: 25
+  win: 60
+
+# Las cajas se agregan con sus IDs exactos de ranked_boxes.yml.
+# Ejemplo: en el nivel 5, cambia boxes: [] por boxes: [veterano].
+rewards:
+  '1':
+    coins: 15
+  '3':
+    coins: 35
+  '5':
+    coins: 50
+    boxes: []
+  '8':
+    coins: 80
+  '10':
+    coins: 100
+    boxes: []
+  '15':
+    coins: 120
+  '20':
+    coins: 150
+  '25':
+    coins: 175
+    boxes: []
+  '30':
+    coins: 200
+  '35':
+    coins: 225
+  '40':
+    coins: 250
+    boxes: []
+  '45':
+    coins: 275
+  '50':
+    coins: 300
+    boxes: []

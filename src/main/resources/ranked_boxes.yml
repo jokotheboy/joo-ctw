@@ -1,0 +1,24 @@
+# Agrega cada caja bajo definitions. Usa un schematic instalado en tu servidor.
+# price debe ser un entero positivo y se cobra en coins ranked.
+# permission da acceso directo. Los operadores pueden usar cualquier caja.
+# pass-only impide la compra y permite desbloquear la caja desde ranked_pass.yml.
+# definitions:
+#   explorador:
+#     name: Explorador
+#     schematic: box_explorador.schematic
+#     item: CHEST
+#     price: 100
+#   veterano:
+#     name: Veterano
+#     schematic: box_veterano.schematic
+#     item: CHEST
+#     pass-only: true
+# Iconos del menú para la caja predeterminada y las cajas bloqueadas.
+menu-icons:
+  default: CHEST
+  purchasable: GOLD_INGOT
+  pass-only: ENDER_CHEST
+  locked: BARRIER
+
+definitions: {}
+players: {}

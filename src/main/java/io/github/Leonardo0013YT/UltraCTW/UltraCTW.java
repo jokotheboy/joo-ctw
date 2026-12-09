@@ -308,6 +308,7 @@ public class UltraCTW extends JavaPlugin {
 
     public void reload() {
         reloadConfig();
+        if (rankedManager != null) rankedManager.getProgress().reload();
         lang.reload();
         arenas.reload();
         shop.reload();

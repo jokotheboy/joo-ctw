@@ -1,11 +1,17 @@
 package io.github.Leonardo0013YT.UltraCTW.managers;
 
 import io.github.Leonardo0013YT.UltraCTW.UltraCTW;
+import io.github.Leonardo0013YT.UltraCTW.team.Team;
 import lombok.Getter;
+import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.Category;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
+import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.TextChannel;
 import net.dv8tion.jda.api.entities.VoiceChannel;
 import net.dv8tion.jda.api.events.ReadyEvent;
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceJoinEvent;
@@ -19,30 +25,60 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import javax.security.auth.login.LoginException;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Getter
 public class DiscordManager extends ListenerAdapter {
+    private final RankedSkinCard skinCards = new RankedSkinCard();
 
     private final UltraCTW plugin;
     private JDA jda;
+    private final Set<String> temporaryVoiceChannels = ConcurrentHashMap.newKeySet();
+    private final Set<String> placingVoiceMembers = ConcurrentHashMap.newKeySet();
+    private final Set<String> deletingVoiceChannels = ConcurrentHashMap.newKeySet();
+    private volatile Object teamVoiceMatch;
     private final Map<String, UUID> linkCodes = new ConcurrentHashMap<>();
     private final Map<String, Long> linkCodeExpiry = new ConcurrentHashMap<>();
     private final Random random = new Random();
 
     public DiscordManager(UltraCTW plugin) {
         this.plugin = plugin;
+        temporaryVoiceChannels.addAll(YamlConfiguration.loadConfiguration(temporaryVoiceFile()).getStringList("channels"));
+    }
+
+    private File temporaryVoiceFile() {
+        return new File(plugin.getDataFolder(), "ranked-voice-channels.yml");
+    }
+
+    private synchronized void trackVoiceChannel(String id, boolean tracked) {
+        boolean changed = tracked ? temporaryVoiceChannels.add(id) : temporaryVoiceChannels.remove(id);
+        if (!changed) return;
+        YamlConfiguration data = new YamlConfiguration();
+        data.set("channels", new ArrayList<>(temporaryVoiceChannels));
+        try {
+            data.save(temporaryVoiceFile());
+        } catch (IOException error) {
+            plugin.getLogger().warning("[Ranked] No se pudo guardar la lista de canales temporales.");
+        }
     }
 
     private File rankedFile() {
@@ -80,6 +116,7 @@ public class DiscordManager extends ListenerAdapter {
     }
 
     public void shutdown() {
+        endTeamVoiceMatch();
         if (jda != null) {
             try {
                 jda.shutdownNow();
@@ -97,6 +134,10 @@ public class DiscordManager extends ListenerAdapter {
             if (!isBlank(guildId) && !"GUILD_ID".equals(guildId)) {
                 Guild guild = event.getJDA().getGuildById(guildId);
                 if (guild != null) {
+                    for (String id : temporaryVoiceChannels) {
+                        VoiceChannel channel = guild.getVoiceChannelById(id);
+                        if (channel != null) deleteEmptyTeamChannel(channel);
+                    }
                     guild.upsertCommand("link", "Vincula tu cuenta de Minecraft con Discord")
                             .addOption(OptionType.STRING, "codigo", "Código generado en Minecraft con /link", true)
                             .queue();
@@ -175,12 +216,14 @@ public class DiscordManager extends ListenerAdapter {
 
     @Override
     public void onGuildVoiceMove(GuildVoiceMoveEvent event) {
+        deleteEmptyTeamChannel(event.getChannelLeft());
         handleVoiceLeave(event.getChannelLeft() != null ? event.getChannelLeft().getId() : null, event.getMember());
         handleVoiceJoin(event.getChannelJoined() != null ? event.getChannelJoined().getId() : null, event.getMember());
     }
 
     @Override
     public void onGuildVoiceLeave(GuildVoiceLeaveEvent event) {
+        deleteEmptyTeamChannel(event.getChannelLeft());
         handleVoiceLeave(event.getChannelLeft() != null ? event.getChannelLeft().getId() : null, event.getMember());
     }
 
@@ -195,7 +238,7 @@ public class DiscordManager extends ListenerAdapter {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null || !p.isOnline()) return;
             if (plugin.getRankedManager() == null) return;
-            if (plugin.getRankedManager().isInQueue(uuid)) {
+            if (plugin.getRankedManager().getQueue().contains(uuid)) {
                 plugin.getRankedManager().leaveQueue(p);
             }
         });
@@ -233,28 +276,235 @@ public class DiscordManager extends ListenerAdapter {
     }
 
     public void sendAnnouncement(String message) {
+        sendAnnouncements(Collections.emptyList(), Collections.singletonList(message), null);
+    }
+
+    public void sendMatchAnnouncement(String title, boolean finished, String map, String description,
+                                      Map<String, List<String>> sections, Map<String, List<RankedSkinCard.Avatar>> avatars) {
         if (!isEnabled()) return;
+        String image = matchImage(rankedConfig(), map);
+        List<MessageEmbed.Field> fields = new ArrayList<>();
+        List<String> text = new ArrayList<>();
+        text.add("**" + title + "**");
+        text.add(description);
+        sections.forEach((heading, rows) -> {
+            text.add("**" + heading + "**");
+            text.addAll(rows);
+            List<String> values = splitAnnouncement(rows, 1024);
+            for (int index = 0; index < values.size(); index++) {
+                String name = index == 0 ? heading : heading + " (cont.)";
+                if (name.length() > 256) name = name.substring(0, 256);
+                fields.add(new MessageEmbed.Field(name, values.get(index), !"Capitanes".equals(heading)));
+            }
+        });
+        List<MessageEmbed> embeds = new ArrayList<>();
+        for (int offset = 0; offset < Math.max(1, fields.size()); offset += 4) {
+            EmbedBuilder embed = new EmbedBuilder()
+                    .setTitle(offset == 0 ? title : title + " (cont.)")
+                    .setColor(finished ? 0xE74C3C : 0x2ECC71)
+                    .setDescription(description.length() > 700 ? description.substring(0, 700) : description);
+            if (offset == 0 && image != null) embed.setThumbnail(image);
+            for (int index = offset; index < Math.min(offset + 4, fields.size()); index++) {
+                embed.addField(fields.get(index));
+            }
+            embeds.add(embed.build());
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            byte[] card = null;
+            try {
+                card = skinCards.render(avatars);
+            } catch (IOException | RuntimeException | LinkageError ignored) {
+                // A rendering failure should not prevent the match announcement.
+            }
+            sendAnnouncements(embeds, text, card);
+        });
+    }
+
+    private void sendAnnouncements(List<MessageEmbed> embeds, List<String> lines, byte[] card) {
         FileConfiguration cfg = rankedConfig();
+        if (!cfg.getBoolean("discord.enabled", false)) return;
         String channelId = cfg.getString("discord.announcementsChannelId", "");
         if (isBlank(channelId) || channelId.equals("TEXT_CHANNEL_ID")) return;
-        if (jda != null) {
-            try {
-                net.dv8tion.jda.api.entities.TextChannel ch = jda.getTextChannelById(channelId);
-                if (ch != null) {
-                    ch.sendMessage(message).queue();
-                    return;
+        List<String> messages = splitAnnouncement(lines, 1900);
+        TextChannel channel = jda == null ? null : jda.getTextChannelById(channelId);
+        if (channel != null) {
+            if (!embeds.isEmpty() && channel.getGuild().getSelfMember().hasPermission(channel, Permission.MESSAGE_EMBED_LINKS)) {
+                boolean canAttach = channel.getGuild().getSelfMember().hasPermission(channel, Permission.MESSAGE_ATTACH_FILES);
+                for (int index = 0; index < embeds.size(); index++) {
+                    MessageEmbed embed = embeds.get(index);
+                    if (index == 0 && canAttach && card != null) {
+                        channel.sendMessageEmbeds(withSkinCard(embed)).addFile(card, RankedSkinCard.FILE_NAME)
+                                .queue(null, failure -> channel.sendMessageEmbeds(embed).queue());
+                    } else {
+                        channel.sendMessageEmbeds(embed).queue();
+                    }
                 }
-            } catch (Exception ignored) {
+            } else {
+                for (String message : messages) channel.sendMessage(message).allowedMentions(Collections.emptyList()).queue();
             }
+            return;
         }
         String token = cfg.getString("discord.botToken", "");
-        if (!isBlank(token) && !"PUT_YOUR_BOT_TOKEN_HERE".equals(token)) {
-            sendChannelMessage(token, channelId, message);
+        if (isBlank(token) || "PUT_YOUR_BOT_TOKEN_HERE".equals(token)) return;
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            if (!embeds.isEmpty()) {
+                for (int index = 0; index < embeds.size(); index++) {
+                    MessageEmbed original = embeds.get(index);
+                    boolean attach = index == 0 && card != null;
+                    JSONObject embed = new JSONObject((attach ? withSkinCard(original) : original).toData().toString());
+                    JSONObject payload = announcementPayload().put("embeds", new JSONArray().put(embed));
+                    int status = sendChannelMessage(token, channelId, payload, attach ? card : null);
+                    if (attach && (status == 400 || status == 403 || status == 413)) {
+                        payload.put("embeds", new JSONArray().put(new JSONObject(original.toData().toString())));
+                        status = sendChannelMessage(token, channelId, payload, null);
+                    }
+                    if (index == 0 && (status == 403 || status == 400)) break;
+                    if (index == embeds.size() - 1) return;
+                }
+            }
+            for (String message : messages) sendChannelMessage(token, channelId, textPayload(message), null);
+        });
+    }
+
+    private MessageEmbed withSkinCard(MessageEmbed embed) {
+        return new EmbedBuilder(embed).setImage("attachment://" + RankedSkinCard.FILE_NAME).build();
+    }
+
+    private List<String> splitAnnouncement(List<String> lines, int limit) {
+        List<String> messages = new ArrayList<>();
+        StringBuilder chunk = new StringBuilder();
+        for (String line : lines) {
+            if (chunk.length() > 0 && chunk.length() + line.length() + 1 > limit) {
+                messages.add(chunk.toString());
+                chunk.setLength(0);
+            }
+            if (chunk.length() > 0) chunk.append('\n');
+            chunk.append(line.length() > limit ? line.substring(0, limit - 1) + "\u2026" : line);
         }
+        if (chunk.length() > 0) messages.add(chunk.toString());
+        return messages;
+    }
+
+    private String matchImage(FileConfiguration cfg, String map) {
+        org.bukkit.configuration.ConfigurationSection images = cfg.getConfigurationSection("discord.mapImages");
+        String configured = images == null ? null : images.getString(map);
+        String image = validImageUrl(configured);
+        return image == null ? validImageUrl(cfg.getString("discord.defaultMapImage")) : image;
+    }
+
+    private String validImageUrl(String value) {
+        if (isBlank(value)) return null;
+        try {
+            URI url = URI.create(value.trim());
+            if (url.getHost() != null && ("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme()))
+                    && url.getUserInfo() == null && url.toASCIIString().length() <= 2000) {
+                return url.toASCIIString();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Invalid image URLs are omitted from the embed.
+        }
+        return null;
+    }
+
+    private JSONObject announcementPayload() {
+        return new JSONObject().put("allowed_mentions", new JSONObject().put("parse", new JSONArray()));
+    }
+
+    private JSONObject textPayload(String message) {
+        return announcementPayload().put("content", message);
     }
 
     public void moveToWaitingRoom(UUID uuid) {
         moveToChannel(uuid, "discord.waitingRoomChannelId");
+    }
+
+    public void startTeamVoiceMatch(Map<Team, List<UUID>> teams) {
+        JDA client = jda;
+        if (client == null) return;
+        FileConfiguration config = rankedConfig();
+        String guildId = config.getString("discord.guildId", "");
+        if (!config.getBoolean("discord.enabled", false) || !guildId.matches("[0-9]+")) return;
+        Guild guild = client.getGuildById(guildId);
+        if (guild == null) return;
+
+        String categoryId = config.getString("discord.teamVoiceCategoryId", "");
+        Category category = categoryId.matches("[0-9]+") ? guild.getCategoryById(categoryId) : null;
+        if (category == null) {
+            String queueId = config.getString("discord.queueChannelId", "");
+            VoiceChannel queue = queueId.matches("[0-9]+") ? guild.getVoiceChannelById(queueId) : null;
+            if (queue != null) category = queue.getParent();
+        }
+
+        Object match = new Object();
+        teamVoiceMatch = match;
+        for (Map.Entry<Team, List<UUID>> entry : teams.entrySet()) {
+            String name = "Ranked · " + org.bukkit.ChatColor.stripColor(entry.getKey().getName()).trim();
+            if (name.length() > 100) name = name.substring(0, 100);
+            List<String> discordIds = new ArrayList<>();
+            for (UUID uuid : entry.getValue()) {
+                String id = plugin.getDb().getDiscordLink(uuid);
+                if (id != null && id.matches("[0-9]+")) discordIds.add(id);
+            }
+            try {
+                guild.createVoiceChannel(name, category)
+                        .queue(channel -> placeTeamMembers(channel, discordIds, match),
+                                error -> plugin.getLogger().warning("[Ranked] Discord no pudo crear un canal de equipo: " + error.getMessage()));
+            } catch (RuntimeException error) {
+                plugin.getLogger().warning("[Ranked] Discord no pudo crear un canal de equipo: " + error.getMessage());
+            }
+        }
+    }
+
+    public void endTeamVoiceMatch() {
+        teamVoiceMatch = null;
+    }
+
+    private void placeTeamMembers(VoiceChannel channel, List<String> discordIds, Object match) {
+        String id = channel.getId();
+        placingVoiceMembers.add(id);
+        trackVoiceChannel(id, true);
+        List<CompletableFuture<?>> moves = new ArrayList<>();
+        for (String discordId : discordIds) {
+            if (teamVoiceMatch != match) break;
+            Member member = channel.getGuild().getMemberById(discordId);
+            if (member == null || member.getVoiceState() == null || !member.getVoiceState().inVoiceChannel()) continue;
+            try {
+                moves.add(channel.getGuild().moveVoiceMember(member, channel).submit());
+            } catch (RuntimeException error) {
+                plugin.getLogger().warning("[Ranked] Discord no pudo mover a un jugador al canal de su equipo.");
+            }
+        }
+        CompletableFuture.allOf(moves.toArray(new CompletableFuture<?>[0])).whenComplete((result, error) -> {
+            if (error != null) plugin.getLogger().warning("[Ranked] Discord no pudo completar todos los movimientos de voz.");
+            if (!plugin.isEnabled()) {
+                placingVoiceMembers.remove(id);
+                return;
+            }
+            // Allow the gateway cache to receive the initial voice updates before checking for emptiness.
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                placingVoiceMembers.remove(id);
+                deleteEmptyTeamChannel(channel);
+            }, 60L);
+        });
+    }
+
+    private void deleteEmptyTeamChannel(VoiceChannel channel) {
+        if (channel == null) return;
+        String id = channel.getId();
+        if (!temporaryVoiceChannels.contains(id) || placingVoiceMembers.contains(id)
+                || !channel.getMembers().isEmpty() || !deletingVoiceChannels.add(id)) return;
+        try {
+            channel.delete().queue(result -> {
+                trackVoiceChannel(id, false);
+                deletingVoiceChannels.remove(id);
+            }, error -> {
+                deletingVoiceChannels.remove(id);
+                plugin.getLogger().warning("[Ranked] Discord no pudo eliminar un canal temporal vacío.");
+            });
+        } catch (RuntimeException error) {
+            deletingVoiceChannels.remove(id);
+            plugin.getLogger().warning("[Ranked] Discord no pudo eliminar un canal temporal vacío.");
+        }
     }
 
     public void moveToQueueChannel(UUID uuid) {
@@ -289,7 +539,7 @@ public class DiscordManager extends ListenerAdapter {
         }
     }
 
-    private void sendChannelMessage(String token, String channelId, String content) {
+    private int sendChannelMessage(String token, String channelId, JSONObject payload, byte[] card) {
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL("https://discord.com/api/v10/channels/" + channelId + "/messages").openConnection();
             conn.setRequestMethod("POST");
@@ -297,16 +547,28 @@ public class DiscordManager extends ListenerAdapter {
             conn.setReadTimeout(5000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Authorization", "Bot " + token);
-            conn.setRequestProperty("Content-Type", "application/json");
-            String json = "{\"content\":\"" + escapeJson(content) + "\"}";
+            String boundary = "ranked-" + UUID.randomUUID();
+            conn.setRequestProperty("Content-Type", card == null ? "application/json" : "multipart/form-data; boundary=" + boundary);
             try (OutputStream os = conn.getOutputStream()) {
-                os.write(json.getBytes(StandardCharsets.UTF_8));
+                if (card == null) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                } else {
+                    String header = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
+                            + "Content-Type: application/json\r\n\r\n" + payload
+                            + "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\""
+                            + RankedSkinCard.FILE_NAME + "\"\r\nContent-Type: image/png\r\n\r\n";
+                    os.write(header.getBytes(StandardCharsets.UTF_8));
+                    os.write(card);
+                    os.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+                }
             }
             int code = conn.getResponseCode();
             if (code >= 400 && conn.getErrorStream() != null) conn.getErrorStream().close();
             else if (conn.getInputStream() != null) conn.getInputStream().close();
             conn.disconnect();
+            return code;
         } catch (Exception ignored) {
+            return -1;
         }
     }
 

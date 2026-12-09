@@ -446,6 +446,11 @@ public class PlayerListener implements Listener {
 
 
             team.sendMessage(plugin.getLang().get("messages.placeTeam").replaceAll("<player>", c + p.getName()).replaceAll("<place>", c + plugin.getLang().get("scoreboards.wools.captured")));
+            if (!e.isCancelled() && !team.getCaptured().contains(c)) {
+                if (plugin.getRankedManager().isRankedGame(g)) g.addCaptured(p);
+                plugin.getRankedManager().rewardAction(g, p,
+                        io.github.Leonardo0013YT.UltraCTW.managers.RankedProgress.Action.CAPTURE);
+            }
             team.getCaptured().add(c); //clave pa agregar
 
             team.sendTitle(plugin.getLang().get("titles.captured.title").replaceAll("<wool>", c + plugin.getLang().get("scoreboards.wools.captured"))
@@ -772,6 +777,10 @@ public class PlayerListener implements Listener {
     private boolean checkDamage(EntityDamageByEntityEvent e, Player p, Player d) {
         Game g = plugin.getGm().getGameByPlayer(p);
         if (g == null) return true;
+        if (plugin.getRankedManager().isRankedRace(g)) {
+            e.setCancelled(true);
+            return true;
+        }
         Team tp = g.getTeamPlayer(p);
         Team td = g.getTeamPlayer(d);
         if (tp == null || td == null) {
@@ -905,7 +914,8 @@ public class PlayerListener implements Listener {
         // Verificar si la entidad dañada es un jugador
         if (event.getEntity() instanceof Player) {
             Player jugador = (Player) event.getEntity();
-            if (plugin.getGm().getGameByPlayer(jugador) != null) {
+            Game game = plugin.getGm().getGameByPlayer(jugador);
+            if (game != null && !plugin.getRankedManager().isRankedRace(game)) {
 
                 ChatColor tc = plugin.getGm().getGameByPlayer(jugador).getTeamPlayer(jugador).getColor();
                 // Verificar si el atacante es una flecha y si fue disparada por un jugador

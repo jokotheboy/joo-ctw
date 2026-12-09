@@ -2,6 +2,7 @@ package io.github.Leonardo0013YT.UltraCTW.managers;
 
 import io.github.Leonardo0013YT.UltraCTW.UltraCTW;
 import io.github.Leonardo0013YT.UltraCTW.enums.State;
+import io.github.Leonardo0013YT.UltraCTW.game.GamePlayer;
 import io.github.Leonardo0013YT.UltraCTW.interfaces.Game;
 import io.github.Leonardo0013YT.UltraCTW.team.Team;
 import io.github.Leonardo0013YT.UltraCTW.utils.Utils;
@@ -12,6 +13,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -53,6 +55,27 @@ public class RankedManager {
     private final Map<String, UUID> boxSigns = new HashMap<>();
     private final Map<UUID, BukkitTask> pendingRejoins = new HashMap<>();
     private final Map<UUID, Integer> lastMatchEloDelta = new HashMap<>();
+    private final Map<UUID, RankedPlayerStats> disconnectedStats = new HashMap<>();
+    private final Map<UUID, RankedSkinCard.Avatar> matchAvatars = new HashMap<>();
+
+    private static final class RankedPlayerStats {
+        private int kills, deaths, captures, defenses, arrows;
+        private double damage;
+
+        private void add(GamePlayer player) {
+            kills += player.getKills();
+            deaths += player.getDeaths();
+            captures += player.getCaptured();
+            defenses += player.getDefenses();
+            arrows += player.getArrowShots();
+            damage += player.getDamageDealt();
+        }
+
+        private String summary() {
+            return String.format(Locale.ROOT, "%d kills · %d muertes · %d defensas · %d lanas · %.1f daño · %d flechas",
+                    kills, deaths, defenses, captures, damage, arrows);
+        }
+    }
     private Location topEloLocation;
     private int topEloTaskId = -1;
     private final java.util.List<org.bukkit.entity.ArmorStand> topEloStands = new java.util.ArrayList<>();
@@ -74,9 +97,15 @@ public class RankedManager {
     private boolean vetoThenPick = false;
     private boolean testMode = false;
     private Game rankedGame;
+    private int rankedTeamSize;
+    private final RankedProgress progress;
+    private String progressSeason;
+    private boolean matchEnded;
 
     public RankedManager(UltraCTW plugin) {
         this.plugin = plugin;
+        if (!getRankedBoxesFile().exists()) plugin.saveResource("ranked_boxes.yml", false);
+        progress = new RankedProgress(plugin, this);
         loadTopEloLocation();
         startTopEloTask();
     }
@@ -108,8 +137,10 @@ public class RankedManager {
     private String resolvePlayerBoxSchematic(UUID uuid) {
         FileConfiguration boxes = getRankedBoxesConfig();
         String selected = boxes.getString("players." + uuid.toString());
-        if (selected != null && !selected.isEmpty()) {
-            String schematic = boxes.getString("definitions." + selected + ".schematic");
+        Player player = Bukkit.getPlayer(uuid);
+        ConfigurationSection box = selected == null ? null : getBoxDefinition(boxes, selected);
+        if (player != null && box != null && canUseBox(player, box, progress.ownedBoxes(player))) {
+            String schematic = box.getString("schematic");
             if (schematic != null && !schematic.isEmpty()) {
                 return schematic;
             }
@@ -123,22 +154,222 @@ public class RankedManager {
         return getRankedBoxesConfig().getString("players." + uuid.toString());
     }
 
-    public void setPlayerBoxSelection(UUID uuid, String boxId) {
-        if (uuid == null || boxId == null) return;
-        File file = getRankedBoxesFile();
-        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        cfg.set("players." + uuid.toString(), boxId);
+    public void selectBox(Player player, String boxId) {
+        FileConfiguration cfg = getRankedBoxesConfig();
+        ConfigurationSection box = getBoxDefinition(cfg, boxId);
+        if (box == null || !canUseBox(player, box, progress.ownedBoxes(player))) {
+            player.sendMessage(ChatColor.RED + "Primero debes desbloquear esta caja.");
+            return;
+        }
+        saveBoxSelection(player, cfg, boxId,
+                ChatColor.translateAlternateColorCodes('&', box.getString("name", boxId)));
+    }
+
+    public void selectDefaultBox(Player player) {
+        saveBoxSelection(player, getRankedBoxesConfig(), null, "Caja predeterminada");
+    }
+
+    private void saveBoxSelection(Player player, FileConfiguration cfg, String boxId, String name) {
+        UUID uuid = player.getUniqueId();
+        cfg.set("players." + uuid, boxId);
         try {
-            cfg.save(file);
+            cfg.save(getRankedBoxesFile());
         } catch (IOException e) {
-            e.printStackTrace();
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "No se pudo guardar la caja ranked de " + uuid, e);
+            player.sendMessage(ChatColor.RED + "No se pudo guardar tu selección.");
+            return;
+        }
+        player.sendMessage(ChatColor.GREEN + "Caja seleccionada: " + name);
+    }
+
+    public ConfigurationSection getBoxDefinition(String id) {
+        return getBoxDefinition(getRankedBoxesConfig(), id);
+    }
+
+    private ConfigurationSection getBoxDefinition(FileConfiguration config, String id) {
+        ConfigurationSection definitions = config.getConfigurationSection("definitions");
+        if (definitions == null || !definitions.getKeys(false).contains(id)) return null;
+        return definitions.getConfigurationSection(id);
+    }
+
+    public boolean canUseBox(Player player, ConfigurationSection box, List<String> owned) {
+        String permission = box.getString("permission", "").trim();
+        return player.isOp() || owned.contains(box.getName())
+                || (!permission.isEmpty() && !permission.equalsIgnoreCase("none") && player.hasPermission(permission));
+    }
+
+    public boolean canBuyBox(ConfigurationSection box) {
+        return box.getLong("price") > 0 && !box.getBoolean("pass-only");
+    }
+
+    public void onGameStarted(Game game) {
+        if (isRankedGame(game) && phase == RankedPhase.PLAYING && !testMode) {
+            progressSeason = getSeason();
+            plugin.getDiscordManager().startTeamVoiceMatch(matchTeams(game));
+            announceMatch(game, null);
         }
     }
 
-    public boolean canUseBox(Player p, String permission) {
-        if (p == null) return false;
-        if (permission == null || permission.trim().isEmpty() || permission.equalsIgnoreCase("none")) return true;
-        return p.hasPermission(permission);
+    public void saveDepartingStats(Game game, Player player, GamePlayer stats) {
+        if (progressSeason != null && !matchEnded && isRankedGame(game)
+                && phase == RankedPhase.PLAYING && matchPlayers.contains(player.getUniqueId())) {
+            disconnectedStats.computeIfAbsent(player.getUniqueId(), id -> new RankedPlayerStats()).add(stats);
+        }
+    }
+
+    private Map<Team, List<UUID>> matchTeams(Game game) {
+        List<Team> teams = new ArrayList<>(game.getTeams().values());
+        Map<Team, List<UUID>> roster = new LinkedHashMap<>();
+        for (UUID id : matchPlayers) {
+            Integer index = teamAssignments.get(id);
+            if (index != null && index >= 0 && index < teams.size()) {
+                roster.computeIfAbsent(teams.get(index), team -> new ArrayList<>()).add(id);
+            }
+        }
+        return roster;
+    }
+
+    private String playerName(UUID id) {
+        String name = Bukkit.getOfflinePlayer(id).getName();
+        return name == null ? "Jugador desconectado" : name;
+    }
+
+    public void showPlayerList(org.bukkit.command.CommandSender sender) {
+        Collection<UUID> players = matchPlayers.isEmpty() ? queue : matchPlayers;
+        if (players.isEmpty()) {
+            sender.sendMessage(ChatColor.YELLOW + "[Ranked] No hay jugadores en la cola ni en una partida.");
+            return;
+        }
+        sender.sendMessage(ChatColor.GOLD + "[Ranked] " + (matchPlayers.isEmpty() ? "Cola" : "Participantes")
+                + " (" + players.size() + ")");
+        Set<UUID> listed = new HashSet<>();
+        if (rankedGame != null && (phase == RankedPhase.PREPARATION || phase == RankedPhase.PLAYING)) {
+            for (Map.Entry<Team, List<UUID>> entry : matchTeams(rankedGame).entrySet()) {
+                sender.sendMessage(ChatColor.YELLOW + entry.getKey().getName() + ChatColor.GRAY + " · "
+                        + entry.getValue().stream().map(this::playerName).collect(Collectors.joining(", ")));
+                listed.addAll(entry.getValue());
+            }
+        }
+        String remaining = players.stream().filter(id -> !listed.contains(id))
+                .map(this::playerName).collect(Collectors.joining(", "));
+        if (!remaining.isEmpty()) {
+            sender.sendMessage(ChatColor.GRAY + (listed.isEmpty() ? "" : "Sin equipo · ") + remaining);
+        }
+    }
+
+    private void announceMatch(Game game, Team winner) {
+        DiscordManager discord = plugin.getDiscordManager();
+        if (!discord.isEnabled()) return;
+        boolean finished = winner != null;
+        String description = "**Modo** " + rankedTeamSize + "vs" + rankedTeamSize
+                + " | **Mapa** " + discordLabel(game.getName())
+                + " | **Temporada** " + discordLabel(progressSeason);
+        Map<UUID, GamePlayer> activeStats = new HashMap<>();
+        if (finished) {
+            int time = game.getTime();
+            description += " | **Duración** " + String.format(Locale.ROOT, "%d:%02d", time / 60, time % 60);
+            game.getGamePlayer().forEach((player, stats) -> activeStats.put(player.getUniqueId(), stats));
+        }
+        Map<String, List<String>> sections = new LinkedHashMap<>();
+        Map<String, List<RankedSkinCard.Avatar>> avatars = new LinkedHashMap<>();
+        Map<UUID, Team> playersByTeam = new HashMap<>();
+        Set<UUID> listed = new HashSet<>();
+        List<Map.Entry<Team, List<UUID>>> teams = new ArrayList<>(matchTeams(game).entrySet());
+        if (finished) teams.sort(Comparator.comparing(entry -> !entry.getKey().equals(winner)));
+        for (Map.Entry<Team, List<UUID>> entry : teams) {
+            Team team = entry.getKey();
+            String heading = teamEmoji(team) + " " + discordLabel(team.getName());
+            if (finished) heading += " · " + (team.equals(winner) ? "Ganador · " : "") + team.getCaptured().size() + " lanas";
+            List<String> rows = sections.computeIfAbsent(heading, key -> new ArrayList<>());
+            List<RankedSkinCard.Avatar> faces = avatars.computeIfAbsent(ChatColor.stripColor(team.getName()), key -> new ArrayList<>());
+            for (UUID id : entry.getValue()) {
+                rows.add(playerMatchLine(id, finished, activeStats.get(id)));
+                faces.add(matchAvatars.computeIfAbsent(id, key -> new RankedSkinCard.Avatar(playerName(key), Bukkit.getPlayer(key))));
+                playersByTeam.put(id, team);
+                listed.add(id);
+            }
+        }
+        for (UUID id : matchPlayers) {
+            if (!listed.contains(id)) {
+                sections.computeIfAbsent("Sin equipo", key -> new ArrayList<>())
+                        .add(playerMatchLine(id, finished, activeStats.get(id)));
+                avatars.computeIfAbsent("Sin equipo", key -> new ArrayList<>())
+                        .add(matchAvatars.computeIfAbsent(id, key -> new RankedSkinCard.Avatar(playerName(key), Bukkit.getPlayer(key))));
+            }
+        }
+        if (!captains.isEmpty()) {
+            sections.put("Capitanes", Collections.singletonList(captains.stream()
+                    .map(id -> teamEmoji(playersByTeam.get(id)) + " " + discordLabel(playerName(id)))
+                    .collect(Collectors.joining(" / "))));
+        }
+        discord.sendMatchAnnouncement(finished ? "Ranked finalizada" : "Ranked iniciada",
+                finished, game.getName(), description, sections, avatars);
+    }
+
+    private String playerMatchLine(UUID id, boolean finished, GamePlayer active) {
+        String name = "**" + discordLabel(playerName(id)) + "**";
+        if (!finished) return name;
+        RankedPlayerStats stats = disconnectedStats.getOrDefault(id, new RankedPlayerStats());
+        if (active != null) stats.add(active);
+        Integer elo = lastMatchEloDelta.get(id);
+        if (elo != null) {
+            Player player = Bukkit.getPlayer(id);
+            io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer profile =
+                    player == null ? null : plugin.getDb().getCTWPlayer(player);
+            name += profile == null ? String.format(Locale.ROOT, " · Elo %+d", elo)
+                    : String.format(Locale.ROOT, " · %d → %d (%+d)", profile.getRankedElo() - elo, profile.getRankedElo(), elo);
+        }
+        return name + "\n" + stats.summary();
+    }
+
+    private String teamEmoji(Team team) {
+        if (team == null || team.getColor() == null) return "⚪";
+        switch (team.getColor()) {
+            case RED:
+            case DARK_RED: return "🔴";
+            case BLUE:
+            case DARK_BLUE:
+            case AQUA:
+            case DARK_AQUA: return "🔵";
+            case GREEN:
+            case DARK_GREEN: return "🟢";
+            case YELLOW: return "🟡";
+            case GOLD: return "🟠";
+            case LIGHT_PURPLE:
+            case DARK_PURPLE: return "🟣";
+            case BLACK:
+            case DARK_GRAY: return "⚫";
+            default: return "⚪";
+        }
+    }
+
+    private String discordLabel(String value) {
+        return ChatColor.stripColor(value).replaceAll("[\\r\\n]+", " ")
+                .replaceAll("([\\\\`*_~|<>])", "\\\\$1").replace("@", "@\u200B");
+    }
+
+    public void rewardAction(Game game, Player player, RankedProgress.Action action) {
+        if (!isRankedGame(game) || phase != RankedPhase.PLAYING || progressSeason == null
+                || matchEnded || game.getState() != State.GAME || !isParticipant(game, player)) return;
+        progress.award(player, progressSeason, action);
+    }
+
+    private boolean isParticipant(Game game, Player player) {
+        UUID id = player.getUniqueId();
+        return matchPlayers.contains(id) && teamAssignments.containsKey(id) && game.getTeamPlayer(player) != null;
+    }
+
+    private void rewardMatchEnd(Game game, Team winner) {
+        if (progressSeason == null || winner == null) return;
+        for (UUID id : matchPlayers) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !isParticipant(game, player)) continue;
+            if (winner.equals(game.getTeamPlayer(player))) {
+                progress.award(player, progressSeason, RankedProgress.Action.PLAYED, RankedProgress.Action.WIN);
+            } else {
+                progress.award(player, progressSeason, RankedProgress.Action.PLAYED);
+            }
+        }
     }
 
     public boolean isEnabled() {
@@ -163,6 +394,10 @@ public class RankedManager {
 
     public boolean isRankedGame(Game game) {
         return game != null && rankedGame != null && rankedGame.equals(game);
+    }
+
+    public boolean isRankedRace(Game game) {
+        return rankedTeamSize == 1 && phase == RankedPhase.PLAYING && isRankedGame(game) && game.isState(State.GAME);
     }
 
     public boolean canEnterArena(Player p, Game game) {
@@ -384,7 +619,9 @@ public class RankedManager {
 
     private void startCaptainVote() {
         removeOfflineFromQueue();
-        if (queue.size() < getRequiredPlayers()) {
+        int configuredTeamSize = getTeamSize();
+        int needed = configuredTeamSize * 2;
+        if (queue.size() < needed) {
             if (matchPlayers.isEmpty()) phase = RankedPhase.QUEUE;
             broadcastWaiting(plugin.getLang().get("ranked.notEnoughPlayers"));
             checkQueueStart();
@@ -392,7 +629,7 @@ public class RankedManager {
         }
         // Select only the required players in queue order for this match
         matchPlayers.clear();
-        int needed = getRequiredPlayers();
+        rankedTeamSize = configuredTeamSize;
         java.util.Iterator<UUID> itq = queue.iterator();
         while (itq.hasNext() && matchPlayers.size() < needed) {
             matchPlayers.add(itq.next());
@@ -422,7 +659,7 @@ public class RankedManager {
             @Override
             public void run() {
                 removeOfflineFromMatch();
-                if (matchPlayers.size() < getRequiredPlayers()) {
+                if (matchPlayers.size() < needed) {
                     cancelVote();
                     broadcast(plugin.getLang().get("ranked.notEnoughPlayers"));
                     returnMatchPlayersToQueueFront();
@@ -515,7 +752,7 @@ public class RankedManager {
                 .replace("<captain2>", c2 != null ? c2.getName() : "Unknown"));
 
         giveRankedItemsToAll();
-        if (getTeamSize() <= 1) {
+        if (rankedTeamSize == 1) {
             startArenaVeto(false);
         } else {
             startPickingPhaseAfterVeto();
@@ -979,6 +1216,10 @@ public class RankedManager {
             preparationTask.cancel();
             preparationTask = null;
         }
+        progressSeason = null;
+        disconnectedStats.clear();
+        matchAvatars.clear();
+        matchEnded = false;
         phase = RankedPhase.PLAYING;
         Game game = this.rankedGame != null ? this.rankedGame : selectRankedArena();
         if (game == null) game = plugin.getGm().getSelectedGame();
@@ -1018,8 +1259,12 @@ public class RankedManager {
     }
 
     public void onRankedMatchEnd(Game game, Team winner) {
-        if (phase != RankedPhase.PLAYING) return;
+        if (!isRankedGame(game) || phase != RankedPhase.PLAYING || matchEnded) return;
+        matchEnded = true;
+        plugin.getDiscordManager().endTeamVoiceMatch();
+        rewardMatchEnd(game, winner);
         applyElo(game, winner);
+        if (progressSeason != null && winner != null) announceMatch(game, winner);
         java.util.LinkedHashSet<UUID> toSendSet = new java.util.LinkedHashSet<>(matchPlayers);
         if (game != null) {
             for (Player sp : new ArrayList<>(game.getSpectators())) {
@@ -1171,14 +1416,14 @@ public class RankedManager {
             io.github.Leonardo0013YT.UltraCTW.interfaces.CTWPlayer ctw = plugin.getDb().getCTWPlayer(p);
             if (ctw == null) continue;
             int elo = ctw.getRankedElo();
-            int deltaL = Math.max(1, (int) Math.round(baseDeltaL * getRankLossMultiplier(elo)));
-            ctw.setRankedElo(Math.max(0, elo - deltaL));
+            int deltaL = Math.min(elo, Math.max(1, (int) Math.round(baseDeltaL * getRankLossMultiplier(elo))));
+            ctw.setRankedElo(elo - deltaL);
             ctw.addRankedLosses(1);
             ctw.addRankedPlayed(1);
             lastMatchEloDelta.put(p.getUniqueId(), -deltaL);
             p.sendMessage(plugin.getLang().get(p, "ranked.eloLose")
                     .replace("<elo>", String.valueOf(ctw.getRankedElo()))
-                    .replace("<delta>", "-" + deltaL)
+                    .replace("<delta>", deltaL == 0 ? "0" : "-" + deltaL)
                     .replace("<rank>", getRankDisplay(ctw.getRankedElo())));
         }
         saveRankedPlayers(winners, losers);
@@ -1190,6 +1435,7 @@ public class RankedManager {
     }
 
     public void resetRanked() {
+        plugin.getDiscordManager().endTeamVoiceMatch();
         cancelCountdown();
         cancelVote();
         if (pickTask != null) { pickTask.cancel(); pickTask = null; }
@@ -1212,10 +1458,14 @@ public class RankedManager {
         vetoBanned.clear();
         teamAssignments.clear();
         rankedGame = null;
+        rankedTeamSize = 0;
+        disconnectedStats.clear();
+        matchAvatars.clear();
         phase = queue.isEmpty() ? RankedPhase.IDLE : RankedPhase.QUEUE;
     }
 
     public void forceStop() {
+        plugin.getDiscordManager().endTeamVoiceMatch();
         // Collect all involved players before clearing state.
         LinkedHashSet<UUID> targets = new LinkedHashSet<>();
         targets.addAll(queue);
@@ -1290,6 +1540,9 @@ public class RankedManager {
         vetoBanned.clear();
         teamAssignments.clear();
         rankedGame = null;
+        rankedTeamSize = 0;
+        disconnectedStats.clear();
+        matchAvatars.clear();
         phase = RankedPhase.IDLE;
     }
 
@@ -1415,6 +1668,7 @@ public class RankedManager {
         UUID first = queue.iterator().next();
         queue.remove(first);
         matchPlayers.add(first);
+        rankedTeamSize = getTeamSize();
 
         phase = RankedPhase.PREPARATION;
         ensurePlayersInGame();
